@@ -62,11 +62,13 @@ async function fetchCoordinateImageryStatus(lat: number, lng: number): Promise<C
 
 function StaticMap({ lat, lng, entryId }: { lat: number; lng: number; entryId: string }) {
   const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
   const requestId = useRef(0);
 
   useEffect(() => {
     const id = ++requestId.current;
     setReady(false);
+    setFailed(false);
     const frame = requestAnimationFrame(() => {
       if (id === requestId.current) setReady(true);
     });
@@ -78,20 +80,21 @@ function StaticMap({ lat, lng, entryId }: { lat: number; lng: number; entryId: s
       <img
         src={`https://maps.googleapis.com/maps/api/staticmap?center=${lat},${lng}&zoom=16&size=640x360&scale=2&maptype=roadmap&markers=color:red%7C${lat},${lng}`}
         alt={`Map centered on the property coordinates ${lat.toFixed(5)}, ${lng.toFixed(5)}`}
-        style={{ width: '100%', height: '220px', objectFit: 'cover', display: 'block', opacity: ready ? 1 : 0 }}
+        style={{ width: '100%', height: '120px', objectFit: 'cover', display: failed ? 'none' : 'block', opacity: ready ? 1 : 0 }}
         onLoad={() => setReady(true)}
-        onError={() => setReady(false)}
+        onError={() => setFailed(true)}
       />
-      {!ready && (
+      {(!ready || failed) && (
         <div style={{
-          position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
-          background: '#f5f0e8', fontSize: 13, color: '#a16207',
+          height: '120px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+          gap: 4, background: '#f5f0e8', fontSize: 12, color: '#a16207',
         }}>
-          Loading map…
+          <span>{failed ? 'Map image unavailable' : 'Loading map…'}</span>
+          <span style={{ fontSize: 10, color: '#a8a29e' }}>{lat.toFixed(5)}, {lng.toFixed(5)}</span>
         </div>
       )}
       <div style={{
-        position: 'absolute', top: 8, left: 8,
+        position: 'absolute', top: 6, left: 8,
         background: 'rgba(0,0,0,0.55)', color: '#fff',
         fontSize: 10, fontWeight: 600, padding: '2px 8px', borderRadius: 4,
       }}>
@@ -136,7 +139,7 @@ function StaticCarousel({ lat, lng, entryId }: { lat: number; lng: number; entry
 
   if (coordStatus === 'loading') {
     return (
-      <div style={{ height: '220px', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#fdf8f2' }}>
+      <div style={{ height: '120px', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#fdf8f2' }}>  
         <span style={{ fontSize: 28 }}>⏳</span>
       </div>
     );
@@ -412,12 +415,12 @@ export default function Box3({ entry, selectedDate, selectedState, selectedCount
 
       {/* Content Area */}
       <div style={{
-        minHeight: '120px', borderRadius: '10px',
+        minHeight: '72px', borderRadius: '10px',
         background: '#fdf8f2', border: '1.5px solid #f0e6d4',
-        padding: '20px', marginBottom: '14px',
+        padding: '14px 16px', marginBottom: '14px',
       }}>
         {isLoading ? (
-          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '80px' }}>
+          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '44px' }}>
             <span style={{ fontSize: 28 }}>⏳</span>
           </div>
         ) : noDataForState ? (
