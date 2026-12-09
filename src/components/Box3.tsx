@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { HomeEntry, LocationFilter, countHomesForLocation, generateStreetViewUrls } from '../lib/supabase';
+import { useState, useEffect, useRef } from 'react';
+import { HomeEntry, LocationFilter, countHomesForLocation, generateStreetViewUrls, supabaseUrl, supabaseAnonKey } from '../lib/supabase';
 import { normalizeSubcat, cityWithState } from '../utils/DateUtils';
 import AreaInfo from './AreaInfo';
 import StateMap from './StateMap';
@@ -29,6 +29,7 @@ interface Props {
   onPrevListing: () => void;
   onNextListing: () => void;
   listingBrowsing: boolean;
+  hasExtraHomes: boolean;
   searchNotice: { query: string; distance: number | null; matchedAddress: string | null } | null;
 }
 
@@ -39,29 +40,126 @@ const STATIC_HEADINGS = [
   { heading: 270, label: 'West' },
 ];
 
-function StaticCarousel({ lat, lng, entryId }: { lat: number; lng: number; entryId: string }) {
-  const [idx, setIdx] = useState(0);
-  const urls = generateStreetViewUrls(lat, lng);
-  const current = STATIC_HEADINGS[idx];
+type CoordStatus = 'loading' | 'streetview' | 'map' | 'error';
 
-  useEffect(() => { setIdx(0); }, [entryId]);
+interface StreetViewMetadata {
+  status?: string;
+}
+
+async function fetchCoordinateImageryStatus(lat: number, lng: number): Promise<CoordStatus> {
+  try {
+    const response = await fetch(
+      `${supabaseUrl}/functions/v1/streetview-image?metadata=1&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}`,
+      { headers: { Authorization: `Bearer ${supabaseAnonKey}` } },
+    );
+    if (!response.ok) return 'error';
+    const data = await response.json() as StreetViewMetadata;
+    return data.status === 'OK' ? 'streetview' : 'map';
+  } catch {
+    return 'error';
+  }
+}
+
+function StaticMap({ lat, lng, entryId }: { lat: number; lng: number; entryId: string }) {
+  const [ready, setReady] = useState(false);
+  const requestId = useRef(0);
+
+  useEffect(() => {
+    const id = ++requestId.current;
+    setReady(false);
+    const frame = requestAnimationFrame(() => {
+      if (id === requestId.current) setReady(true);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [entryId, lat, lng]);
 
   return (
     <div style={{ position: 'relative' }}>
       <img
-        src={urls[idx]}
+        src={`https://maps.googleapis.com/maps/api/staticmap?center=${lat},${lng}&zoom=16&size=640x360&scale=2&maptype=roadmap&markers=color:red%7C${lat},${lng}`}
+        alt={`Map centered on the property coordinates ${lat.toFixed(5)}, ${lng.toFixed(5)}`}
+        style={{ width: '100%', height: '220px', objectFit: 'cover', display: 'block', opacity: ready ? 1 : 0 }}
+        onLoad={() => setReady(true)}
+        onError={() => setReady(false)}
+      />
+      {!ready && (
+        <div style={{
+          position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
+          background: '#f5f0e8', fontSize: 13, color: '#a16207',
+        }}>
+          Loading map…
+        </div>
+      )}
+      <div style={{
+        position: 'absolute', top: 8, left: 8,
+        background: 'rgba(0,0,0,0.55)', color: '#fff',
+        fontSize: 10, fontWeight: 600, padding: '2px 8px', borderRadius: 4,
+      }}>
+        Map · no Street View imagery at these coordinates
+      </div>
+    </div>
+  );
+}
+
+function StaticCarousel({ lat, lng, entryId }: { lat: number; lng: number; entryId: string }) {
+  const [coordStatus, setCoordStatus] = useState<CoordStatus>('loading');
+  const [shown, setShown] = useState<number[]>(STATIC_HEADINGS.map((_, i) => i));
+  const [idx, setIdx] = useState(0);
+  const failedRef = useRef<Set<number>>(new Set());
+  const requestId = useRef(0);
+
+  useEffect(() => {
+    const id = ++requestId.current;
+    setIdx(0);
+    failedRef.current = new Set();
+    setShown(STATIC_HEADINGS.map((_, i) => i));
+    fetchCoordinateImageryStatus(lat, lng).then((status) => {
+      if (id === requestId.current) setCoordStatus(status);
+    });
+  }, [entryId, lat, lng]);
+
+  const urls = generateStreetViewUrls(lat, lng);
+
+  function handleImgError(headingIndex: number) {
+    if (failedRef.current.has(headingIndex)) return;
+    failedRef.current.add(headingIndex);
+    setShown((currentShown) => {
+      const remaining = currentShown.filter((i) => i !== headingIndex);
+      if (remaining.length === 0) {
+        setCoordStatus((s) => (s === 'streetview' ? 'map' : s));
+        return currentShown;
+      }
+      setIdx((currentIdx) => currentIdx >= remaining.length ? 0 : currentIdx);
+      return remaining;
+    });
+  }
+
+  if (coordStatus === 'loading') {
+    return (
+      <div style={{ height: '220px', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#fdf8f2' }}>
+        <span style={{ fontSize: 28 }}>⏳</span>
+      </div>
+    );
+  }
+
+  if (coordStatus === 'map' || coordStatus === 'error' || shown.length === 0) {
+    return <StaticMap lat={lat} lng={lng} entryId={entryId} />;
+  }
+
+  const current = STATIC_HEADINGS[shown[idx]];
+
+  return (
+    <div style={{ position: 'relative' }}>
+      <img
+        src={urls[shown[idx]]}
         alt={`Street View facing ${current.label}`}
         style={{ width: '100%', height: '220px', objectFit: 'cover', display: 'block' }}
-        onError={(e) => {
-          const img = e.target as HTMLImageElement;
-          img.style.opacity = '0.3';
-          img.alt = 'No Street View available for this location';
-        }}
+        onError={() => handleImgError(shown[idx])}
       />
-      {urls.length > 1 && (
+      {shown.length > 1 && (
         <>
           <button
-            onClick={() => setIdx(i => (i - 1 + urls.length) % urls.length)}
+            onClick={() => setIdx(i => (i - 1 + shown.length) % shown.length)}
             style={{
               position: 'absolute', left: 8, top: '50%', transform: 'translateY(-50%)',
               background: 'rgba(0,0,0,0.55)', color: '#fff', border: 'none',
@@ -72,7 +170,7 @@ function StaticCarousel({ lat, lng, entryId }: { lat: number; lng: number; entry
             aria-label="Previous street view photo"
           >{'\u2039'}</button>
           <button
-            onClick={() => setIdx(i => (i + 1) % urls.length)}
+            onClick={() => setIdx(i => (i + 1) % shown.length)}
             style={{
               position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)',
               background: 'rgba(0,0,0,0.55)', color: '#fff', border: 'none',
@@ -82,32 +180,32 @@ function StaticCarousel({ lat, lng, entryId }: { lat: number; lng: number; entry
             }}
             aria-label="Next street view photo"
           >{'\u203A'}</button>
-          <div style={{
-            position: 'absolute', bottom: 8, left: 0, right: 0,
-            display: 'flex', justifyContent: 'center', gap: 5,
-          }}>
-            {urls.map((_, i) => (
-              <button
-                key={i}
-                onClick={() => setIdx(i)}
-                style={{
-                  width: 8, height: 8, borderRadius: '50%', border: 'none',
-                  cursor: 'pointer', padding: 0,
-                  background: i === idx ? 'white' : 'rgba(255,255,255,0.5)',
-                }}
-                aria-label={`Show ${STATIC_HEADINGS[i].label} view`}
-              />
-            ))}
-          </div>
-          <div style={{
-            position: 'absolute', bottom: 8, right: 12,
-            background: 'rgba(0,0,0,0.55)', color: '#fff',
-            fontSize: 10, fontWeight: 600, padding: '2px 8px', borderRadius: 4,
-          }}>
-            {current.label} · {idx + 1}/{urls.length}
-          </div>
         </>
       )}
+      <div style={{
+        position: 'absolute', bottom: 8, left: 0, right: 0,
+        display: 'flex', justifyContent: 'center', gap: 5,
+      }}>
+        {shown.map((headingIndex) => (
+          <button
+            key={headingIndex}
+            onClick={() => setIdx(shown.indexOf(headingIndex))}
+            style={{
+              width: 8, height: 8, borderRadius: '50%', border: 'none',
+              cursor: 'pointer', padding: 0,
+              background: shown[idx] === headingIndex ? 'white' : 'rgba(255,255,255,0.5)',
+            }}
+            aria-label={`Show ${STATIC_HEADINGS[headingIndex].label} view`}
+          />
+        ))}
+      </div>
+      <div style={{
+        position: 'absolute', bottom: 8, right: 12,
+        background: 'rgba(0,0,0,0.55)', color: '#fff',
+        fontSize: 10, fontWeight: 600, padding: '2px 8px', borderRadius: 4,
+      }}>
+        {current.label} · {idx + 1}/{shown.length}
+      </div>
     </div>
   );
 }
@@ -172,7 +270,7 @@ function PhotoSlider({ urls, entryId }: { urls: (string | null)[]; entryId: stri
   );
 }
 
-export default function Box3({ entry, selectedDate, selectedState, selectedCounty, selectedCity, isLoading, gameMode, noDataForState, onPrevListing, onNextListing, listingBrowsing, searchNotice }: Props) {
+export default function Box3({ entry, selectedDate, selectedState, selectedCounty, selectedCity, isLoading, gameMode, noDataForState, onPrevListing, onNextListing, listingBrowsing, hasExtraHomes, searchNotice }: Props) {
   const [revealed, setRevealed] = useState(false);
   const [countyCount, setCountyCount] = useState<number | null>(null);
   const [counting, setCounting] = useState(false);
@@ -280,27 +378,29 @@ export default function Box3({ entry, selectedDate, selectedState, selectedCount
               📍 {cityWithState(entry.county, entry.state, entry.county_name)}
             </span>
           )}
-          {/* Previous / Next listing arrows — only for database entries */}
+          {/* Previous / Next listing arrows — cycle undated extras for this city */}
           {entry && !gameMode && !entry.isGoogleAddress && (
             <div style={{ display: 'flex', gap: '2px', marginLeft: '4px' }}>
               <button
                 onClick={onPrevListing}
-                disabled={listingBrowsing}
-                title="Previous listing in this county"
+                disabled={listingBrowsing || !hasExtraHomes}
+                title={hasExtraHomes ? 'Previous listing' : 'No additional listings for this location'}
                 style={{
                   background: 'rgba(180,83,9,0.1)', border: '1px solid rgba(180,83,9,0.3)',
-                  borderRadius: '6px', cursor: listingBrowsing ? 'wait' : 'pointer',
+                  borderRadius: '6px', cursor: listingBrowsing || !hasExtraHomes ? 'default' : 'pointer',
+                  opacity: listingBrowsing || !hasExtraHomes ? 0.4 : 1,
                   padding: '2px 8px', fontSize: 14, fontWeight: 700, color: '#78350f',
                   lineHeight: 1, display: 'flex', alignItems: 'center',
                 }}
               >‹</button>
               <button
                 onClick={onNextListing}
-                disabled={listingBrowsing}
-                title="Next listing in this county"
+                disabled={listingBrowsing || !hasExtraHomes}
+                title={hasExtraHomes ? 'Next listing' : 'No additional listings for this location'}
                 style={{
                   background: 'rgba(180,83,9,0.1)', border: '1px solid rgba(180,83,9,0.3)',
-                  borderRadius: '6px', cursor: listingBrowsing ? 'wait' : 'pointer',
+                  borderRadius: '6px', cursor: listingBrowsing || !hasExtraHomes ? 'default' : 'pointer',
+                  opacity: listingBrowsing || !hasExtraHomes ? 0.4 : 1,
                   padding: '2px 8px', fontSize: 14, fontWeight: 700, color: '#78350f',
                   lineHeight: 1, display: 'flex', alignItems: 'center',
                 }}

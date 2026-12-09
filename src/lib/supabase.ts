@@ -1,12 +1,11 @@
 import { createClient } from '@supabase/supabase-js';
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
+export const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string;
+export const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
 const masterSupabaseUrl = (import.meta.env.VITE_MASTER_SUPABASE_URL as string | undefined) ?? supabaseUrl;
 const masterSupabaseAnonKey = (import.meta.env.VITE_MASTER_SUPABASE_ANON_KEY as string | undefined) ?? supabaseAnonKey;
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey);
-export const masterSupabase = createClient(masterSupabaseUrl, masterSupabaseAnonKey);
+export const supabase = createClient(supabaseUrl, supabaseAnonKey);export const masterSupabase = createClient(masterSupabaseUrl, masterSupabaseAnonKey);
 
 export function generateStreetViewUrls(lat: number, lon: number): string[] {
   const functionBase = `${supabaseUrl}/functions/v1/streetview-image`;
@@ -28,6 +27,10 @@ export interface HomeEntry {
   listing_url: string | null;
   created_at: string;
   source?: string;
+  number?: string | number | null;
+  street?: string | null;
+  unit?: string | null;
+  postcode?: string | number | null;
   latitude?: number | null;
   longitude?: number | null;
   formattedAddress?: string | null;
@@ -173,9 +176,10 @@ export async function findNearestHome(
 
 interface StateListingRow {
   id: number | string;
-  date: string;
+  date: string | null;
   number: string | number | null;
   street: string | null;
+  unit: string | null;
   city: string | null;
   source_county: string | null;
   postcode: string | number | null;
@@ -193,7 +197,7 @@ async function fetchStateListingRow(
 ): Promise<StateListingRow | null> {
   let query = supabase
     .from(stateTable)
-    .select('id, date, number, street, city, source_county, postcode, latitude, longitude')
+    .select('id, date, number, street, unit, city, source_county, postcode, latitude, longitude')
     .eq('date', date)
     .eq('source_county', countyName)
     .not('latitude', 'is', null)
@@ -213,11 +217,22 @@ async function fetchStateListingRow(
   return data as StateListingRow;
 }
 
+function composeListingAddress(row: Pick<StateListingRow, 'number' | 'street' | 'unit' | 'city' | 'postcode'>, state: string): string {
+  const streetLine = [row.number, row.street, row.unit ? `Unit ${row.unit}` : null]
+    .map((part) => String(part ?? '').trim())
+    .filter(Boolean)
+    .join(' ');
+  return [streetLine, row.city, state, row.postcode]
+    .map((part) => String(part ?? '').trim())
+    .filter(Boolean)
+    .join(', ');
+}
+
 function stateListingToHome(row: StateListingRow, state: string, date: string): HomeEntry {
   return {
     id: String(row.id),
     date: row.date || date,
-    content: `${row.number ?? ''} ${row.street ?? ''}, ${row.city ?? ''}, ${state} ${row.postcode ?? ''}`.trim(),
+    content: composeListingAddress(row, state),
     county: row.city ?? '',
     state,
     county_name: row.source_county ?? undefined,
@@ -227,8 +242,65 @@ function stateListingToHome(row: StateListingRow, state: string, date: string): 
     listing_url: null,
     created_at: new Date().toISOString(),
     source: state,
+    number: row.number,
+    street: row.street,
+    unit: row.unit,
+    postcode: row.postcode,
     latitude: row.latitude,
     longitude: row.longitude,
+  };
+}
+
+export interface UndatedHomeResult {
+  home: HomeEntry;
+  totalCount: number;
+  cityScope: string | null;
+}
+
+export async function fetchUndatedHome(
+  date: string,
+  state: string,
+  countyName: string | null,
+  city: string | null,
+  offset: number,
+  allowCountyFallback = false,
+): Promise<UndatedHomeResult | null> {
+  const requestedCity = city?.trim() || null;
+  const { data, error } = await supabase.rpc('get_undated_home', {
+    p_date: date,
+    p_state: state.trim().toUpperCase(),
+    p_county_name: countyName?.trim() ?? null,
+    p_city: requestedCity,
+    p_offset: Math.max(0, offset),
+  }).maybeSingle();
+
+  if (error) console.warn('get_undated_home failed:', error.message);
+
+  if (!error && data) {
+    const row = data as StateListingRow & { total_count: number };
+    return {
+      home: stateListingToHome(row, state.trim().toUpperCase(), date),
+      totalCount: Number(row.total_count ?? 0),
+      cityScope: requestedCity,
+    };
+  }
+
+  if (!allowCountyFallback || !requestedCity) return null;
+  const fallback = await supabase.rpc('get_undated_home', {
+    p_date: date,
+    p_state: state.trim().toUpperCase(),
+    p_county_name: countyName?.trim() ?? null,
+    p_city: null,
+    p_offset: Math.max(0, offset),
+  }).maybeSingle();
+  if (fallback.error) console.warn('get_undated_home county fallback failed:', fallback.error.message);
+  if (fallback.error || !fallback.data) return null;
+
+  const row = fallback.data as StateListingRow & { total_count: number };
+  return {
+    home: stateListingToHome(row, state.trim().toUpperCase(), date),
+    totalCount: Number(row.total_count ?? 0),
+    cityScope: null,
   };
 }
 

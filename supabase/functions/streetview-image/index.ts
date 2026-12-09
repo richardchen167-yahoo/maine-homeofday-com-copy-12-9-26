@@ -19,6 +19,24 @@ Deno.serve(async (req: Request) => {
       return new Response("Valid coordinates are required", { status: 400, headers: corsHeaders });
     }
 
+    // Metadata mode: reports whether Street View imagery exists at these coordinates.
+    if (url.searchParams.get("metadata") === "1") {
+      const metaUrl = new URL("https://maps.googleapis.com/maps/api/streetview/metadata");
+      metaUrl.searchParams.set("location", `${lat},${lon}`);
+      metaUrl.searchParams.set("key", key);
+      const metaResponse = await fetch(metaUrl);
+      if (!metaResponse.ok) {
+        return new Response(JSON.stringify({ status: "ERROR" }), {
+          status: 200,
+          headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
+        });
+      }
+      return new Response(await metaResponse.text(), {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "public, max-age=86400" },
+      });
+    }
+
     const imageUrl = new URL("https://maps.googleapis.com/maps/api/streetview");
     imageUrl.searchParams.set("size", "900x520");
     imageUrl.searchParams.set("location", `${lat},${lon}`);
@@ -41,19 +59,5 @@ Deno.serve(async (req: Request) => {
     return new Response("Street View request failed", { status: 500, headers: corsHeaders });
   }
 });
-
-
-
-
-
-
-
-
-
-
-
-// redeploy 2026-12-01
-
-// me-deploy-marker 12-01-26
 
 // mt deployment marker 2026-12-09
