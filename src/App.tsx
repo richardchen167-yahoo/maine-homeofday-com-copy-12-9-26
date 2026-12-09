@@ -284,6 +284,7 @@ export default function App() {
     setListingBrowsing(true);
     try {
       const home = await fetchNeighborHome(
+        selectedDate,
         selectedState,
         selectedCounty,
         selectedCity,
@@ -301,6 +302,7 @@ export default function App() {
     setListingBrowsing(true);
     try {
       const home = await fetchNeighborHome(
+        selectedDate,
         selectedState,
         selectedCounty,
         selectedCity,

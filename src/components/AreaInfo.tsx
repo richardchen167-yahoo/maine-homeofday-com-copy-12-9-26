@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from 'react';
 import { Compass, BarChart3, MapPin, Sunrise, Sunset, Waves, Wind } from 'lucide-react';
 import { HomeEntry } from '../lib/supabase';
-import DemographicsPanel, { type DemographicsInfo, type CensusScope } from './DemographicsPanel';
+import DemographicsPanel, { type DemographicsInfo } from './DemographicsPanel';
 
 interface PriceHistoryEntry {
   date: string;

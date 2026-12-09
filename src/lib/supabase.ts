@@ -171,33 +171,86 @@ export async function findNearestHome(
   return data as SearchResult;
 }
 
+interface StateListingRow {
+  id: number | string;
+  date: string;
+  number: string | number | null;
+  street: string | null;
+  city: string | null;
+  source_county: string | null;
+  postcode: string | number | null;
+  latitude: number | null;
+  longitude: number | null;
+}
+
+async function fetchStateListingRow(
+  stateTable: string,
+  date: string,
+  countyName: string,
+  city: string | null,
+  currentOid: string | null,
+  direction: number | null,
+): Promise<StateListingRow | null> {
+  let query = supabase
+    .from(stateTable)
+    .select('id, date, number, street, city, source_county, postcode, latitude, longitude')
+    .eq('date', date)
+    .eq('source_county', countyName)
+    .not('latitude', 'is', null)
+    .not('longitude', 'is', null);
+
+  if (city) query = query.eq('city', city);
+  if (currentOid && direction !== null) {
+    query = direction >= 0
+      ? query.gt('id', currentOid).order('id', { ascending: true })
+      : query.lt('id', currentOid).order('id', { ascending: false });
+  } else {
+    query = query.order('id', { ascending: true });
+  }
+
+  const { data, error } = await query.limit(1).maybeSingle();
+  if (error || !data) return null;
+  return data as StateListingRow;
+}
+
+function stateListingToHome(row: StateListingRow, state: string, date: string): HomeEntry {
+  return {
+    id: String(row.id),
+    date: row.date || date,
+    content: `${row.number ?? ''} ${row.street ?? ''}, ${row.city ?? ''}, ${state} ${row.postcode ?? ''}`.trim(),
+    county: row.city ?? '',
+    state,
+    county_name: row.source_county ?? undefined,
+    image_url: null,
+    image_url2: null,
+    image_url3: null,
+    listing_url: null,
+    created_at: new Date().toISOString(),
+    source: state,
+    latitude: row.latitude,
+    longitude: row.longitude,
+  };
+}
+
 export async function fetchNeighborHome(
+  date: string,
   state: string,
   countyName: string | null,
   city: string | null,
   currentOid: string | null,
   direction: number,
 ): Promise<HomeEntry | null> {
-  const { data, error } = await supabase
-    .rpc('get_neighbor_home', {
-      p_state: state,
-      p_county_name: countyName,
-      p_city: city?.trim() || null,
-      p_current_oid: currentOid,
-      p_direction: direction,
-    })
-    .maybeSingle();
-  if (error || !data) return null;
-  return {
-    ...data,
-    date: (data as { date?: string }).date || getTodayFallback(),
-  } as HomeEntry;
-}
+  const stateTable = state.trim().toUpperCase();
+  const county = countyName?.trim();
+  if (!stateTable || !county) return null;
 
-function getTodayFallback(): string {
-  const d = new Date();
-  const est = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
-  return est.toISOString().slice(0, 10);
+  const requestedCity = city?.trim() || null;
+  const row = await fetchStateListingRow(stateTable, date, county, requestedCity, currentOid, direction)
+    ?? (requestedCity
+      ? await fetchStateListingRow(stateTable, date, county, null, currentOid, direction)
+      : null);
+
+  return row ? stateListingToHome(row, stateTable, date) : null;
 }
 
 export interface GeocodeResult {
@@ -235,64 +288,19 @@ export async function countHomesForLocation(location: LocationFilter): Promise<n
 
 export async function fetchRandomHome(
   date: string,
-  location: LocationFilter
+  location: LocationFilter,
 ): Promise<HomeEntry | null> {
-  const { data, error } = await supabase
-    .rpc('get_random_home', {
-      p_date: date,
-      p_state: location.state?.trim() ?? null,
-      p_county_name: location.county_name?.trim() ?? null,
-      p_city: location.city?.trim() || null,
-    })
-    .maybeSingle();
-
-  if (data) {
-    return {
-      ...data,
-      date: (data as { date?: string }).date || date,
-    } as HomeEntry;
-  }
-
-  if (!error) return null;
-
   const stateTable = (location.state?.trim() ?? '').toUpperCase();
-  if (!stateTable) return null;
+  const county = location.county_name?.trim();
+  if (!stateTable || !county) return null;
 
-  let fallbackQuery = supabase
-    .from(stateTable)
-    .select('id, number, street, city, source_county, postcode, latitude, longitude')
-    .eq('source_county', location.county_name?.trim() ?? '');
+  const requestedCity = location.city?.trim() || null;
+  const row = await fetchStateListingRow(stateTable, date, county, requestedCity, null, null)
+    ?? (requestedCity
+      ? await fetchStateListingRow(stateTable, date, county, null, null, null)
+      : null);
 
-  if (location.city?.trim()) {
-    fallbackQuery = fallbackQuery.eq('city', location.city.trim());
-  }
-
-  const fallback = await fallbackQuery
-    .not('latitude', 'is', null)
-    .not('longitude', 'is', null)
-    .limit(1)
-    .maybeSingle();
-
-  if (fallback.error || !fallback.data) return null;
-
-  const row = fallback.data;
-  const stateCode = stateTable;
-  return {
-    id: String(row.id),
-    date,
-    content: `${row.number ?? ''} ${row.street ?? ''}, ${row.city ?? ''}, ${stateCode} ${row.postcode ?? ''}`.trim(),
-    county: row.city ?? '',
-    state: stateCode,
-    county_name: row.source_county ?? undefined,
-    image_url: null,
-    image_url2: null,
-    image_url3: null,
-    listing_url: null,
-    created_at: new Date().toISOString(),
-    source: stateTable,
-    latitude: row.latitude,
-    longitude: row.longitude,
-  };
+  return row ? stateListingToHome(row, stateTable, date) : null;
 }
 
 export async function fetchDailyStateFeature(
