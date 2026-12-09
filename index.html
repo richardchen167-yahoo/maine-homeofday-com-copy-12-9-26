@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/png" href="/HomeofDay_Website.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+
+    <!-- Primary SEO Metadata -->
+    <title>Maine Property Records &amp; Public Home Data — ME HomeofDay</title>
+    <meta name="description" content="Search public property records, tax assessor data, and real estate market insights across all 16 Maine counties including Cumberland County, York County, Penobscot County, and Kennebec County." />
+    <meta name="keywords" content="Maine property records, ME tax assessor data, public home search ME, Maine property assessment, ME real estate data, Maine deed records" />
+    <link rel="canonical" href="https://me.homeofday.com/" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://me.homeofday.com/" />
+    <meta property="og:title" content="Maine Property Records &amp; Public Home Data — ME HomeofDay" />
+    <meta property="og:description" content="Access property records, valuation details, tax information, and home sales trends across all 16 counties in Maine." />
+    <meta property="og:image" content="https://me.homeofday.com/homeofday_Full.jpeg" />
+    <meta property="og:site_name" content="HomeofDay ME" />
+    <meta property="og:locale" content="en_US" />
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:url" content="https://me.homeofday.com/" />
+    <meta name="twitter:title" content="Maine Property Records &amp; Public Home Data — ME HomeofDay" />
+    <meta name="twitter:description" content="Access property records, valuation details, tax information, and home sales trends across all 16 counties in Maine." />
+    <meta name="twitter:image" content="https://me.homeofday.com/homeofday_Full.jpeg" />
+
+    <!-- JSON-LD Structured Data (Schema.org) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://me.homeofday.com/#website",
+            "url": "https://me.homeofday.com/",
+            "name": "ME HomeofDay",
+            "description": "Public property records, tax assessor data, and real estate insights for Maine.",
+            "publisher": {
+              "@id": "https://me.homeofday.com/#organization"
+            },
+            "potentialAction": {
+              "@type": "SearchAction",
+              "target": {
+                "@type": "EntryPoint",
+                "urlTemplate": "https://me.homeofday.com/?search={search_term_string}"
+              },
+              "query-input": "required name=search_term_string"
+            }
+          },
+          {
+            "@type": "Organization",
+            "@id": "https://me.homeofday.com/#organization",
+            "name": "HomeofDay",
+            "url": "https://me.homeofday.com/",
+            "logo": {
+              "@type": "ImageObject",
+              "url": "https://me.homeofday.com/HomeofDay_Website.png"
+            },
+            "areaServed": [
+              { "@type": "State", "name": "Maine" },
+              { "@type": "AdministrativeArea", "name": "Androscoggin County" },
+              { "@type": "AdministrativeArea", "name": "Aroostook County" },
+              { "@type": "AdministrativeArea", "name": "Cumberland County" },
+              { "@type": "AdministrativeArea", "name": "Franklin County" },
+              { "@type": "AdministrativeArea", "name": "Hancock County" },
+              { "@type": "AdministrativeArea", "name": "Kennebec County" },
+              { "@type": "AdministrativeArea", "name": "Knox County" },
+              { "@type": "AdministrativeArea", "name": "Lincoln County" },
+              { "@type": "AdministrativeArea", "name": "Oxford County" },
+              { "@type": "AdministrativeArea", "name": "Penobscot County" },
+              { "@type": "AdministrativeArea", "name": "Piscataquis County" },
+              { "@type": "AdministrativeArea", "name": "Sagadahoc County" },
+              { "@type": "AdministrativeArea", "name": "Somerset County" },
+              { "@type": "AdministrativeArea", "name": "Waldo County" },
+              { "@type": "AdministrativeArea", "name": "Washington County" },
+              { "@type": "AdministrativeArea", "name": "York County" }
+            ],
+            "sameAs": [
+              "https://twitter.com/homeofday",
+              "https://www.facebook.com/homeofday"
+            ]
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

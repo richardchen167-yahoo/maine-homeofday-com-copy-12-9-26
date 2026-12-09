@@ -1,0 +1,1 @@
+CREATE INDEX IF NOT EXISTS idx_nc_latlon ON "NC" USING btree ("Latitude", "Longitude");

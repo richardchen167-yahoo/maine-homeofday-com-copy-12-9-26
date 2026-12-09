@@ -1,0 +1,29 @@
+[functions.homes-daily-update]
+verify_jwt = false
+
+[functions.homes-generic-crawler]
+verify_jwt = false
+
+[functions.geocode-address]
+verify_jwt = false
+
+[functions.daily-state-features]
+verify_jwt = true
+
+[functions.resolve-state]
+verify_jwt = false
+
+[functions.property-sales]
+verify_jwt = false
+
+[functions.area-demographics]
+verify_jwt = false
+
+[functions.streetview-image]
+verify_jwt = false
+
+[functions.wikipedia-summary]
+verify_jwt = false
+
+[functions.area-public-data]
+verify_jwt = false

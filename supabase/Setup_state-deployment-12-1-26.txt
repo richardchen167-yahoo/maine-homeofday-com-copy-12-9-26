@@ -1,0 +1,884 @@
+PORTABLE RELEASE — 12-1-26 (supersedes 11-25-26)
+=================================================
+Use the clean export, NOT a whole-project copy, for the next server. This
+12-1-26 release carries forward the 11-25-26 regular-database setup and is
+generalized to install ANY randomly selected state on a NEW platform — the
+target state is filled in at run time via the XX/FL placeholders below. Shared src/, public/, root build configuration,
+all ten functions, config.toml, and these two dated setup files ARE the template
+versions. Their file inventory is in the generated template-manifest.json.
+
+CONVERSION: SI=XX npm run template (replace XX with the randomly selected
+two-letter state). This creates a separate state-template-12-1-26-XX
+directory and persists
+VITE_STATE_INITIAL=XX there, so ordinary preview/publish builds use that state.
+A bare SI=XX is an environment assignment, not a complete deployment command.
+The assistant instruction "setup SI=XX" means follow the checklist below;
+it cannot provision a server, import state data, or transfer secrets by itself.
+
+Excluded from export: any state's .env/credentials, deploy fingerprints, historical
+migrations, .bolt metadata, node_modules, dist, imported CSVs, old backup sources.
+Never replay the old migrations on a new database. Keep destination credentials;
+set the shared master connection separately. Never store Google/Census server
+
+CORRECTED 11-15-26 — MASTER DATA SOURCE
+- Homes Available and the state selector MUST read state_listing_urls from the
+  master Supabase project: https://rnnympqmqnczburucqxn.supabase.co.
+- Configure both VITE_MASTER_SUPABASE_URL and VITE_MASTER_SUPABASE_ANON_KEY.
+  The anon key must be the master project's public anon key, not the state's key.
+- The frontend must use its masterSupabase client for fetchStateListingUrls() and
+  stateResolver's state_listing_urls lookup. Current-state RPCs remain on supabase.
+- A master row is required for every active state. Local registration alone does
+  not make a state active in the selector.
+
+secrets in the exported files. Browser Google Places key is still shared by
+current source; review its approved referrers for the destination before launch.
+
+DEPLOYMENT GATES (do not claim completion before checking each):
+1. Import target table XX with NEW SCHEMA columns; verify id, nullable city,
+   quoted identifiers, row count, indexes, caches and daily features using the
+   staged SQL steps below. Do not run this SQL against an existing live state
+   project for a port.
+2. Apply turnkey_setup-12-1-26.sql through the destination database tooling.
+   The SQL is shared infrastructure, not a complete frontend/functions deploy.
+3. Preserve target database credentials; persist target state XX. Configure
+   shared master state_listing_urls: state, state_full, listings (text), url.
+   Trim state/count strings and commas; Coming soon is not a numeric count.
+   Homes Available must sum master counts, not target-only counts (the
+   all-state total is read live from the master database; it is not a
+   permanent hardcoded expected total).
+4. Register target in BOTH local and master state_listing_urls. A master row
+   makes the selector active; it does not automatically publish the target site.
+5. Deploy all ten functions from this export with a fresh deployment record;
+   confirm their actual presence, not just "nothing changed". Each destination
+   needs GOOGLE_MAPS_API_KEY and CENSUS_API_KEY (US_CENSUS_API_KEY fallback);
+   ZILLAPI_KEY is optional for valuation. Confirm names without recording values.
+6. Test native database text search AND Google address fallback. Both must show
+   Overview, Demographics, Nearby, map and Street View when coordinates exist.
+   Wikipedia uses city/full state, county fallback, free search and skips
+   disambiguation. Demographics keeps WI-style Neighborhood/City/County bars.
+7. Preview without an SI shell override AND published target domain: home state
+   must be XX even after previously saving Texas. Test Census, Wikipedia,
+   resolve-state, Street View, county/city selection and daily browsing.
+8. Known remaining limitation: Google address badge can still read
+   ", <source state code>" when
+   city is absent; AreaInfo parses the city separately. Do not claim that
+   badge was repaired. Browser checks and a fresh destination deployment
+   remain required. Export verification is not proof a new database is ready.
+
+CHAT LESSON CROSS-REFERENCE: missing Census key/fallback name (STEP 4), stale
+function deploy hashes (15), Wikipedia lookup (16), missing master connection
+(17), AreaInfo hidden on Google searches (18), missing persistent home state
+and Texas fallback (19). RI deployment lessons (20-26) below. All original
+detailed lessons are retained.
+
+RI DEPLOYMENT LESSONS (12-1-26; 496,529 rows, 5 counties, 155 ZIPs)
+---------------------------------------------------------------------
+20. TURNKEY SQL BUGS FIXED IN 12-1-26 (all hit and verified during the RI
+    deployment; the 12-1-26 turnkey carries the corrected versions):
+    a. refresh_locations_cache() had a stray ");" after each EXECUTE
+       format(...) USING statement — syntax error 42601 on apply.
+    b. The daily cron schedule used an untagged $SELECT...$ dollar quote
+       with a trailing semicolon inside — syntax error 42601. The cron
+       now uses the $job$ ... $job$ tag.
+    c. search_homes() mixed doubled single-quote escapes inside format()
+       strings, which shifted quote alignment at runtime — error 42704
+       'type "s" does not exist'. Every dynamic statement is now a
+       dollar-quoted $q$ string.
+    d. search_homes() dynamic SELECT list returned 16 expressions against
+       a 14-column RETURNS TABLE — error 42804. The list now matches
+       exactly: id, date, concat(...) content, city, state, county_name,
+       4 x NULL::text, created_at, 'homes1', latitude, longitude.
+    e. get_random_home / get_neighbor_home / search_homes returned bare
+       "latitude"/"longitude". State CSV loaders may type these columns
+       real/float4, which fails the return-type match against double
+       precision — error 42804. All projections now cast ::double
+       precision. Check the imported column types after every CSV import.
+    f. Literal % wildcards (ILIKE '%', trigram %) inside format() strings
+       must be written %% EVEN when the string is dollar-quoted — error
+       22023 otherwise.
+21. APPLY THE TURNKEY IN PARTS: a single ~1,800-line migration can hit
+    AI-tool output caps. RI applied it as 4 migrations (tables / core
+    RPCs / daily+setup+cron / spatial), then a fix migration per bug.
+    Each part is idempotent; splitting is recommended.
+22. STALE DEPLOY RECORD, PART 2 (refines lesson 15): on RI, deleting
+    functions-deploy-state.json was NOT enough — the deploy tool still
+    reported "nothing changed" because it compares file content, and
+    whitespace touches did not register either. The fix that worked:
+    delete the deploy record AND append a real marker comment line to
+    each supabase/functions/<slug>/index.ts, then deploy. All 10
+    functions deployed in one pass.
+23. TEN EDGE FUNCTIONS, NOT NINE: area-public-data joined the template
+    (public-records/area context). STEP 4a now requires all 10 listed by
+    list_edge_functions: area-demographics, area-public-data,
+    daily-state-features, geocode-address, homes-daily-update,
+    homes-generic-crawler, property-sales, resolve-state,
+    streetview-image, wikipedia-summary. Secrets on RI:
+    CENSUS_API_KEY + US_CENSUS_API_KEY + GOOGLE_MAPS_API_KEY.
+24. EMPTY-CITY CACHE ROWS CAN PIN STEP 5 AT PARTIAL: setup_state_step5_
+    daily_features compares locations_cache rows (which may hold city='')
+    against daily_state_features, but empty-city features are stored
+    under city=county_name. If exactly 1 location stays missing and the
+    batched function keeps returning 1, check daily_state_features for
+    a county-keyed row before looping (RI's 'Providence' case: the
+    feature existed and was served correctly).
+25. VERIFY resolve_state_from_zip WITH SCALAR SYNTAX: it returns a plain
+    text state code. RI smoke test:
+      SELECT resolve_state_from_zip('02816');  -- returns 'RI'
+    (not SELECT state FROM resolve_state_from_zip(...) — that is invalid).
+26. POSTGRES TOOL QUIRKS (Supabase MCP): apply_migration's parameter is
+    named content; execute_sql has no timeout parameter; the tool blocks
+    identical queries repeated 4+ times in a row (vary the alias), and
+    long outputs are truncated to ~8KB — fetch large function
+    definitions in slices with substring(pg_get_functiondef(...), N, M).
+
+HOME OF DAY — DEPLOY A NEW STATE (TURNKEY v12-1-26, NEW SCHEMA 11-08-26)
+=========================================================================
+
+This guide uses the turnkey SQL script dated 12-1-26 (NEW SCHEMA).
+It replaces all previous setup instructions and the legacy turnkey_setup.sql.
+It is written for a NEW platform/project hosting a randomly selected state.
+
+NEW SCHEMA (11-08-26):
+  State tables now use different column names:
+    OLD: OID_, State, County, Post_City, AddNo_Full, StNam_Full, Zip_Code, Latitude, Longitude
+    NEW: id, source_county, hash, number, street, unit, city, district, region, postcode, latitude, longitude
+  All RPC functions and setup steps have been updated to use the new columns.
+
+=========================================================================
+THIS CODEBASE HAS TWO JOBS (read first)
+=========================================================================
+  a) SERVE the current state site (whatever state subdomain this project
+     was published for, SI=<STATE>). The frontend reads the state from the
+     subdomain, so no code edits are needed per state.
+  b) BE THE TEMPLATE for the next state on a NEW platform/project, run
+     with the instruction:  setup SI={State_Initials}   (e.g. SI=OH)
+     Everything needed is in this repo. Do not delete these files:
+
+  LEGACY INVENTORY (use clean export above instead of copying whole project):
+    supabase/Setup_state-deployment-12-1-26.txt  this guide (steps 1-4)
+    supabase/turnkey_setup-12-1-26.sql           shared DB tables + RPCs
+    supabase/functions/<10 slugs>/index.ts       server functions (state-
+                                                  agnostic, no keys inside)
+    supabase/config.toml                          verify_jwt per function
+    supabase/frontend-templates/                  vite.config.mjs,
+                                                  package.json,
+                                                  tsconfig.node.json
+    src/ (whole folder)                           shared frontend, incl.
+                                                  AreaInfo + DemographicsPanel
+    vite.config.mjs, package.json, tsconfig.node.json (working copies)
+
+  WORKING vs TEMPLATE differences:
+    - Frontend config files: IDENTICAL (state comes from SI / subdomain).
+    - supabase/functions-deploy-state.json: PROJECT-SPECIFIC. It holds the
+      OLD project's deploy fingerprints. On a new platform it makes the
+      deploy tool skip every function (lesson 15). After copying, delete
+      functions-deploy-state.json AND append a marker comment line to each
+      function's index.ts (a whitespace-only touch is NOT enough — the
+      tool compares file content), then redeploy; confirm 10
+      with list_edge_functions. (RI, 12-1-26.)
+    - Secrets: PROJECT-SPECIFIC, never in files. Re-add per project.
+    - .env: PROJECT-SPECIFIC (provisioned automatically by the platform).
+    - supabase/migrations/: history of the old project; do not replay on
+      the new one. Use turnkey_setup-12-1-26.sql instead.
+
+  "setup SI=XX" MASTER CHECKLIST (in order):
+    1. STEP 1   Import the state CSV as table "XX"; run turnkey SQL + steps
+                1a-1g (verify, indexes one at a time, cache, register,
+                daily features). Watch for NULL city + missing id column
+                (lessons 13, 14).
+    2. STEP 2a  Confirm zero-import vite.config.mjs (rolldown fix).
+    3. STEP 2   Add VITE_MASTER_SUPABASE_URL + VITE_MASTER_SUPABASE_ANON_KEY
+                to .env (master = rnnympqmqnczburucqxn, lesson 17), AND
+                VITE_STATE_INITIAL=XX to .env (lesson 19 - the Bolt preview
+                and publish do NOT pass SI=XX); point the state subdomain
+                (xx.homeofday.com or the destination platform's domain) at
+                the build.
+    4. STEP 3   Register the URL in master state_listing_urls.
+    5. STEP 4   Deploy all 10 server functions; add secrets
+                GOOGLE_MAPS_API_KEY + CENSUS_API_KEY; run the Area
+                Information smoke tests (Wikipedia, Census, Street View).
+    6. Visual check vs the already-live state sites: Overview has Wikipedia
+       card; Demographics shows the metric cards (see STEP 4e).
+
+EXTERNAL API SECRETS — CONFIGURE ONCE PER SUPABASE PROJECT
+-----------------------------------------------------------
+The shared frontend uses edge functions for third-party services. Configure these
+secret names in the Supabase project secret store before deployment:
+  GOOGLE_MAPS_API_KEY  — Street View, geocoding (streetview-image, resolve-state,
+                         homes-daily-update, homes-generic-crawler)
+  CENSUS_API_KEY       — ACS demographics (area-demographics). The function
+                         checks CENSUS_API_KEY first, then US_CENSUS_API_KEY
+                         as a backup name. Only one is needed.
+  ZILLAPI_KEY          — optional, property valuation box (property-sales)
+
+CORRECTED 11-10-26 (learned on IN):
+  - Each state site is its OWN Bolt project with its OWN Supabase project
+    (KY = project 72749513, IN = project 72813818). Secrets do NOT carry over.
+    They must be added in EVERY new state project.
+  - How to add: Bolt top menu > database icon > Secrets > add name + value.
+    GOOGLE_MAPS_API_KEY was auto-provisioned on IN; CENSUS_API_KEY was not.
+    Verify with mcp__supabase__list_edge_function_secrets.
+  - The Census API now REQUIRES a key. Without it area-demographics returns
+    "Missing Key" and the Demographics tab says "unavailable".
+  - Keep the actual key values in a password manager, NOT in this guide, the
+    SQL file, migrations, CSVs, or browser code (the repo is under version
+    control; a committed key is effectively public). On IN, hard-coded Google
+    key fallbacks were removed from resolve-state, homes-daily-update and
+    homes-generic-crawler — they now read only from the secret store.
+  - Exception: src/utils/stateResolver.ts loads the Google Places autocomplete
+    script in the browser, which by Google's design needs a browser-visible
+    key. Restrict that key in Google Cloud Console to HTTP referrers
+    *.homeofday.com/* so it cannot be abused elsewhere.
+
+Use the `streetview-image` and `area-demographics` edge functions from the shared
+frontend; never put Google or Census keys in client-side code.
+
+WHAT'S NEW IN 11-10-26 (changes from 10-10-26):
+  1. Frontend database connections are split: Box3 property listings and all
+     state-specific RPCs use the current state's database; Homes Available and
+     the state selector read state_listing_urls from the shared master database.
+  2. The state subdomain is authoritative. For example, ky.homeofday.com always
+     initializes Kentucky, even when a saved location, query parameter, or
+     build-time state setting says otherwise.
+  3. The master state_listing_urls table is the only source for the all-state
+     Homes Available total. Do not combine it with a single-state RPC count.
+  4. Frontend build fix for Bolt's deployment platform (rolldown-vite).
+     The deployment platform uses rolldown-vite instead of the real vite
+     package. Any `import ... from 'vite'` or `@vitejs/plugin-react` in
+     vite.config.ts causes ERR_MODULE_NOT_FOUND at deploy time. The fix
+     replaces vite.config.ts with a zero-import vite.config.mjs that uses
+     esbuild's built-in JSX automatic runtime instead of @vitejs/plugin-react.
+     This is state-agnostic and already applied. See STEP 2a for full details
+     and supabase/frontend-templates/ for reference copies.
+  5. Server functions must be deployed per project (stale deploy record
+     trap, lesson 15). STEP 4 added.
+  6. Secrets corrected: per project, Census key now mandatory. Hard-coded
+     Google key fallbacks removed from server functions.
+  7. Wikipedia Overview: exact-title lookup "City, <State Name>", then
+     county, then search (lesson 16).
+  8. Demographics tab redesigned to match wi.homeofday.com (STEP 4e).
+
+WHAT'S NEW IN 10-10-26 (changes from 10-8-26):
+  1. refresh_daily_state_features() REWRITTEN to process counties one at a
+     time using DISTINCT ON instead of window functions. The 10-8-26 version
+     used row_number() and count() OVER PARTITION which exhausted temp disk
+     space on 2M+ row state tables. The MN deployment required 6 manual
+     county-group batches to work around this.
+  2. New function refresh_daily_state_features_batched(p_date, p_state,
+     p_county_group_size) processes counties in configurable groups for
+     large states. Call repeatedly until it returns 0.
+  3. setup_state_step5_daily_features() now reports PARTIAL status if some
+     locations are still missing after the initial run, with the exact retry
+     command to run.
+  4. Daily cron job updated to use the county-at-a-time approach.
+
+WHAT'S NEW IN 10-8-26 (carried forward):
+  1. zip_to_state table + resolve_state_from_zip function for instant
+     ZIP-to-state lookup (enables cross-state redirect by ZIP code).
+  2. setup_state() split into 5 individual step functions to avoid
+     timeouts on large state datasets.
+  3. search_homes updated: numbered address searches match number
+     + street only, never falling through to city or source_county
+     text matching. No proximity fallback for numbered addresses.
+
+STEP 1 — DATABASE (run once, then once per new state)
+------------------------------------------------------
+
+1a. Apply the turnkey infrastructure script:
+
+    OPTION A — Via the Supabase MCP apply_migration tool (recommended
+    when deploying from Bolt/AI assistant):
+    The script is idempotent and safe to re-run. Pass the entire contents
+    of supabase/turnkey_setup-12-1-26.sql as a single migration. This
+    creates all shared tables, functions, indexes, RLS policies, the daily
+    cron scheduler, and the zip_to_state lookup table.
+
+    OPTION B — Via the Supabase SQL Editor (manual):
+    Open  supabase/turnkey_setup-12-1-26.sql
+    Paste the entire contents into SQL Editor and click RUN.
+
+    Either way, the script is idempotent — safe to re-run.
+
+1b. Import your state CSV into Supabase as a public table named with
+    the two-letter state code (e.g. FL, GA, VA).
+
+    Required columns (NEW SCHEMA):
+    - id             — unique listing identifier (bigint)
+    - source_county  — county name
+    - city           — city name (may be null/empty for county-only states)
+    - number         — street number
+    - street         — street name
+    - postcode       — ZIP code
+    - latitude       — listing latitude
+    - longitude      — listing longitude
+    - hash           — unique hash (text, not null)
+    - unit           — unit number (may be null)
+
+1c. Register the state by running the 5 step functions IN ORDER:
+
+    SELECT * FROM setup_state_step1_verify('FL');
+    SELECT * FROM setup_state_step2_index('FL', 'composite');
+    SELECT * FROM setup_state_step2_index('FL', 'street');
+    SELECT * FROM setup_state_step2_index('FL', 'city');
+    SELECT * FROM setup_state_step2_index('FL', 'county');
+    SELECT * FROM setup_state_step2_index('FL', 'latlon');
+    SELECT * FROM setup_state_step3_cache('FL');
+    SELECT * FROM setup_state_step4_register('FL');
+    SELECT * FROM setup_state_step5_daily_features('FL');
+
+    (replace FL with your state code)
+
+    Each step returns OK/FAILED/WARNING status. If any step fails,
+    fix the issue and re-run that step before continuing.
+
+    WHY 5 STEPS? The single setup_state() function timed out on large
+    states. Splitting into 5 separate functions lets each step run
+    independently within Supabase's statement timeout.
+
+    SAFETY RULE: Run operations sequentially and check the result after each.
+    Do not build indexes in parallel on large state tables; the Kentucky rebuild
+    showed that peak disk, WAL, and CPU usage can make retries riskier than the
+    time saved. If a step fails or times out, resume that exact step rather than
+    rerunning the entire setup.
+
+1d. Populate zip_to_state for this state (enables ZIP-based redirect):
+
+    INSERT INTO zip_to_state (zip_code, state)
+    SELECT DISTINCT postcode, 'FL' FROM "FL"
+    WHERE postcode IS NOT NULL AND trim(postcode) <> ''
+    ON CONFLICT (zip_code) DO NOTHING;
+
+    (replace FL with your state code)
+
+1e. Large-state index procedure
+    ------------------------------------------------------------
+
+    For large state tables, do not run setup_state_step2_indexes() as one
+    bundled operation. Create the indexes as separate database operations
+    and verify after each one:
+
+    CREATE INDEX IF NOT EXISTS idx_fl_county_city_id
+      ON "FL" (source_county, city, id);
+    CREATE INDEX IF NOT EXISTS idx_fl_street_trgm
+      ON "FL" USING gin (street gin_trgm_ops);
+    CREATE INDEX IF NOT EXISTS idx_fl_city_trgm
+      ON "FL" USING gin (city gin_trgm_ops);
+    CREATE INDEX IF NOT EXISTS idx_fl_county_trgm
+      ON "FL" USING gin (source_county gin_trgm_ops);
+    CREATE INDEX IF NOT EXISTS idx_fl_lat_lon
+      ON "FL" USING btree (latitude, longitude);
+
+    Replace fl/FL with the state code. Verify the index list after each
+    statement. If the database reports insufficient disk space, stop and
+    leave the coordinate index for a later maintenance window; do not
+    repeat it until space is available.
+
+1f. Large-state daily features procedure (NEW 10-10-26)
+    ------------------------------------------------------
+
+    For large states (500K+ rows), setup_state_step5_daily_features() may
+    still time out even with the county-at-a-time approach. If it returns
+    PARTIAL status, run the batched function directly:
+
+    SELECT * FROM refresh_daily_state_features_batched(CURRENT_DATE, 'FL', 8);
+
+    Repeat until it returns 0. Each call processes up to 8 counties that
+    still have missing daily features. For very large states (2M+ rows),
+    use a smaller group size:
+
+    SELECT * FROM refresh_daily_state_features_batched(CURRENT_DATE, 'FL', 5);
+
+    The function only processes counties that do not yet have features for
+    the given date, so it is safe to call repeatedly.
+
+1g. Spatial backfill deferral (LESSON FROM WI DEPLOYMENT)
+    ------------------------------------------------------
+
+    The PostGIS spatial backfill (step 1c, setup_state_spatial_backfill)
+    processes rows in bounded batches and must be repeated many times for
+    large state tables. For a 2.4M-row state table at batch size 50000,
+    this requires ~48 calls. The backfill is OPTIONAL — core app
+    functionality (search, random home, daily features, ZIP redirect)
+    works without it. The spatial column and GiST index enable the
+    find_closest_address() function for exact nearest-property distance
+    lookups.
+
+    RECOMMENDED APPROACH:
+    - Run setup_state_spatial_column() to add the geography column.
+    - Run setup_state_spatial_backfill() in 50000-row batches.
+    - If the backfill is taking too many calls or hitting rate limits,
+      DEFER it: skip the remaining backfill and the GiST index. The app
+      works fully without them. Complete the backfill during a
+      maintenance window and then run setup_state_spatial_index().
+    - Do NOT block state registration, cache refresh, ZIP loading, or
+      daily features on the spatial backfill. Run those steps first.
+
+STEP 2a — FRONTEND BUILD FIX (rolldown-vite compatibility, NEW 11-10-26)
+-----------------------------------------------------------------------
+
+PROBLEM: Bolt's deployment platform uses rolldown-vite (a drop-in Vite
+replacement) instead of the real vite package. When it loads vite.config.ts,
+the `import { defineConfig, loadEnv } from 'vite'` and
+`import react from '@vitejs/plugin-react'` statements fail with
+ERR_MODULE_NOT_FOUND because rolldown-vite cannot resolve them. The build
+works locally but fails at deployment time.
+
+SYMPTOMS in deployment logs:
+  vite.config.ts (1:255) [UNRESOLVED_IMPORT] Could not resolve 'vite'
+  vite.config.ts (2:18) [UNRESOLVED_IMPORT] Could not resolve '@vitejs/plugin-react'
+  Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'vite'
+
+FIX (already applied to the current codebase — state-agnostic, no per-state
+action needed):
+
+  1. Replace vite.config.ts with vite.config.mjs that has ZERO imports:
+     - No `import { defineConfig, loadEnv } from 'vite'`
+     - No `import react from '@vitejs/plugin-react'`
+     - Use `export default ({ mode }) => { ... }` instead of defineConfig()
+     - Use `process.env.SI` instead of loadEnv()
+     - Use `esbuild: { jsx: 'automatic', jsxImportSource: 'react' }` instead
+       of the @vitejs/plugin-react plugin. This is equivalent for production
+       builds — Vite's built-in esbuild handles JSX with the automatic
+       runtime, which is exactly what @vitejs/plugin-react configures.
+
+  2. Delete vite.config.ts (the .mjs file takes precedence in Vite's config
+     lookup order: .js, .mjs, .ts, .cjs, .mts, .cts).
+
+  3. Move build-only packages from dependencies to devDependencies in
+     package.json: vite, @vitejs/plugin-react, tailwindcss, postcss,
+     autoprefixer. Runtime dependencies stay in dependencies:
+     @supabase/supabase-js, lucide-react, react, react-dom.
+     (@vitejs/plugin-react is kept in devDependencies even though it's no
+     longer imported — it may be needed for local dev server HMR.)
+
+  4. Update tsconfig.node.json: change `include` from ["vite.config.ts"]
+     to [] since the .ts file was deleted and the .mjs replacement is not
+     TypeScript.
+
+  5. Remove `optimizeDeps.exclude: ['lucide-react']` from the config — this
+     was unnecessary and can cause issues with rolldown's dep pre-bundling.
+
+REFERENCE TEMPLATES: supabase/frontend-templates/ contains reference copies
+of all three changed files (vite.config.mjs, package.json, tsconfig.node.json).
+These are IDENTICAL to the working versions in the project root because the
+fix is state-agnostic. When setting up a new state deployment from scratch,
+copy these files to the project root. No per-state modification is needed —
+the SI env var is read via process.env at build time.
+
+IMPORTANT: This fix does NOT change the build command. `npm run build` and
+`SI=XX npm run build` work exactly as before. The __STATE_INITIAL__ build-time
+variable is still defined and consumed by src/utils/subdomain.ts. The only
+difference is how the Vite config is loaded, not how it configures the build.
+
+WHY TWO VERSIONS ARE NOT NEEDED: The working files in the project root ARE
+the template files. The rolldown fix is not state-specific — it affects the
+build infrastructure, not the state data. The same vite.config.mjs works for
+SI=IN, SI=FL, SI=NY, etc. The templates in supabase/frontend-templates/ exist
+only as documentation/reference for future projects that start from scratch.
+
+STEP 2 — FRONTEND (one shared build)
+-------------------------------------
+
+Configure two public Supabase connections in the frontend environment:
+  VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY
+    The current state's database. Box3, search, daily features, location
+    counts, and property RPCs use this connection.
+  VITE_MASTER_SUPABASE_URL / VITE_MASTER_SUPABASE_ANON_KEY
+    The shared master database. Homes Available and the state selector read
+    state_listing_urls from this connection.
+
+Build with the shared frontend:
+    npm run build
+
+The same build supports every registered state. The state is detected from
+highest to lowest priority:
+  1. xx.homeofday.com subdomain (authoritative; ky.homeofday.com -> KY)
+  2. ?SI=XX or ?S=XX URL parameter on the main site
+  3. SI=XX build-time setting on the main site
+  4. null (main site with no state setting)
+
+After adding a state, register it in BOTH places:
+  1. Run setup_state_step4_register() in the new state's database so local
+     cache and state RPCs know the state.
+  2. Add/update the same state row in state_listing_urls in the master
+     database with the state code, full name, listing count, and subdomain URL.
+
+The master row's listings value is the source for the all-state headline total.
+Never substitute get_total_homes_count() from a state database for that total.
+
+STEP 3 — CROSS-STATE ADDRESS REDIRECT (SEND + RECEIVE)
+------------------------------------------------------
+
+The same frontend code handles both sending and receiving. No state-
+specific configuration is needed beyond the database steps above.
+
+SEARCH BOX — SEND (redirect out-of-state inquiries):
+  When a user searches an address or ZIP that belongs to a different
+  state, the frontend automatically redirects them to the correct
+  state subdomain with the address in the URL.
+
+  The flow:
+  1. User types or selects an address via Google Places Autocomplete.
+  2. Frontend extracts ZIP code or geocodes the address via Google
+     Geocoding API (edge function: resolve-state).
+  3. ZIP lookup: resolve_state_from_zip() checks zip_to_state table
+     for instant state resolution (no API call needed).
+  4. Address geocoding: resolve-state edge function calls Google
+     Geocoding API to determine the state.
+  5. Frontend looks up the state's subdomain from state_listing_urls.
+  6. If the resolved state differs from the current subdomain,
+     user is redirected to:  https://xx.homeofday.com/?q=<address>
+  7. The full Google-formatted address is passed as the q parameter.
+
+  No hardcoded states — any state with a subdomain in
+  state_listing_urls will receive redirects.
+
+SEARCH BOX — RECEIVE (handle incoming address inquiries):
+  When a user arrives via ?q=<address>, the frontend:
+
+  1. Reads and decodes the q parameter on initial page load.
+  2. Normalizes spacing/commas and removes trailing ", USA".
+  3. Prefills the search box with the full address string.
+  4. Waits for the state to initialize, then auto-submits.
+  5. Detects numbered addresses and isolates the house number +
+     street name (e.g. "88 Straight St, Angier, NC 27501" becomes
+     the database search term "88 Straight").
+  6. Removes common street suffixes (Street, St, Avenue, Ave, Road,
+     Rd, Drive, Dr, Lane, Ln, Court, Ct, Place, Pl, Way, Boulevard,
+     Blvd) from the search term.
+  7. Searches the current state's database using the detected
+     subdomain as the state filter.
+  8. Matches house number against number and street name against
+     street — never searches street text in city.
+  9. Prefers exact house-number/street results.
+  10. Does NOT fall back to proximity/geocoding for numbered
+      addresses if exact search returns nothing — prevents showing
+      an unrelated nearby property.
+  11. When a result is found, updates state, county, city, displayed
+      address, image, and property details exactly as a manual search.
+  12. Non-numbered searches (city, county, ZIP, street name without
+      number) preserve existing behavior including geocoding fallback.
+
+  No hardcoded states — uses the detected state from the subdomain
+  so the same code works for every state domain.
+
+=========================================================================
+STEP 4 — SERVER FUNCTIONS + AREA INFORMATION (NEW 11-10-26, every state)
+=========================================================================
+Area Information (Overview / Demographics / Nearby) only works when
+all 10 edge functions are deployed in THIS state's project and the secrets
+exist. Do this before declaring the state live.
+
+  4a. mcp__supabase__list_edge_functions — must list all 10:
+      area-demographics, area-public-data, daily-state-features,
+      geocode-address, homes-daily-update, homes-generic-crawler,
+      property-sales, resolve-state, streetview-image, wikipedia-summary.
+      If any are missing: see lesson 15 (stale deploy record) — touch
+      each missing index.ts, then mcp__supabase__deploy_edge_functions.
+  4b. mcp__supabase__list_edge_function_secrets — must include
+      GOOGLE_MAPS_API_KEY and CENSUS_API_KEY. If missing, the owner adds
+      them in Bolt: database icon > Secrets. No redeploy needed after.
+  4c. Smoke test with the anon key (examples below used Indiana on the
+      previous deployment; repeat them with any real city/county and
+      lat/lon from the NEW target state):
+      wikipedia-summary?city=Carmel&state=IN  -> title "Carmel, Indiana"
+      wikipedia-summary?city=Brown%20County&state=IN -> "Brown County, Indiana"
+      area-demographics?lat=39.77&lon=-86.16  -> neighborhood/city/county JSON
+                                                 ("Missing Key" = 4b not done)
+      streetview-image?lat=39.77&lon=-86.16   -> HTTP 200
+      resolve-state?q=1%20Main%20St%20Carmel%20IN -> {"state":"IN",...}
+  4d. Open the site, pick a home, check the Overview shows the Wikipedia
+      card + "About this area" with population/median home chips, and the
+      Demographics tab shows Tract / City / County figures.
+  4e. Demographics design (WI-style, src/components/DemographicsPanel.tsx,
+      shared by all states, no per-state edits):
+      - Tab bar with icons: Overview (compass), Demographics (bar chart),
+        Nearby (pin) + a count badge of nearby places. Active tab #92400e.
+      - Legend chips: Neighborhood (green #10b981), City · <name> (amber
+        #f59e0b), County · <name> (blue #0ea5e9). City name is cleaned
+        from the Census label ("Indianapolis city (balance), Indiana" ->
+        "Indianapolis").
+      - One card per metric, each with icon + 3 bars (Neighborhood/City/
+        County) scaled to the largest of the three:
+          Median Home Value       green  #10b981  $412K
+          Median Household Income amber  #f59e0b  $91K
+          Median Gross Rent       rose   #f43f5e  $1,435/mo
+          Population              blue   #0ea5e9  927,656
+      - Footer: "Source: US Census ACS 5-year estimates".
+  4f. Secret names: the area-demographics function reads CENSUS_API_KEY,
+      falling back to US_CENSUS_API_KEY. The website itself never holds
+      the Census key. IN has both names set; one is enough.
+
+WHAT THE TURNKEY SCRIPT SETS UP
+-------------------------------
+- state_listing_urls table
+- zip_to_state table
+- locations_cache table
+- daily_state_features table
+- home_counts_cache table
+- Extensions: earthdistance, pg_trgm, pg_cron, pg_net, postgis
+- Functions: resolve_state_from_zip,
+  refresh_locations_cache, get_all_locations,
+  get_ranked_locations, get_total_homes_count, count_homes_for_location,
+  get_random_home, get_neighbor_home, search_homes,
+  get_daily_state_feature, refresh_daily_state_feature_for_location,
+  refresh_daily_state_features (county-at-a-time, UPDATED 10-10-26),
+  refresh_daily_state_features_batched (NEW 10-10-26),
+  refresh_home_counts_cache,
+  setup_state_step1_verify, setup_state_step2_indexes,
+  setup_state_step2_index, setup_state_spatial_column,
+  setup_state_spatial_backfill, setup_state_spatial_index,
+  find_closest_address, setup_state_step3_cache,
+  setup_state_step4_register, setup_state_step5_daily_features
+- Daily cron job at 06:00 UTC (02:00 AM Eastern)
+- RLS: public read on all tables, service_role write on feature/cache tables
+- Per-state indexes created by setup_state_step2_index():
+  composite btree (source_county, city, id)
+  trigram GIN on street, city, source_county
+  btree on (latitude, longitude)
+
+NOTES
+-----
+- The daily cron automatically generates one featured listing per
+  city (or per county when city data is unavailable) for every
+  registered state. No manual daily generation is needed.
+- Each day a different listing is selected for each location.
+- All functions are state-agnostic — they accept p_state as a
+  parameter and work with any registered state table.
+- The zip_to_state table must be populated for each state (step 1d)
+  to enable instant ZIP-based cross-state redirects.
+- The resolve-state edge function handles address geocoding fallback
+  when ZIP lookup doesn't resolve a state.
+- Existing state data and behavior are preserved when re-running
+  the turnkey script (it is idempotent).
+
+10-10-26 OPERATIONAL LESSONS
+-----------------------------
+
+FROM MN DEPLOYMENT:
+1. The 10-8-26 refresh_daily_state_features() used window functions
+   (row_number() and count() OVER PARTITION BY) which exhausted temp
+   disk space on a 2M-row state table. The 10-10-26 version processes
+   one county at a time using DISTINCT ON, which never materializes the
+   full table.
+
+2. For large states (500K+ rows), always use the batched daily features
+   function instead of the single-call version. Call it repeatedly until
+   it returns 0:
+
+   SELECT * FROM refresh_daily_state_features_batched(CURRENT_DATE, 'FL', 8);
+
+FROM WI DEPLOYMENT (2.39M rows, 72 counties, 823 locations):
+3. The entire turnkey infrastructure (~700 lines of SQL) can be applied
+   as a single migration via the Supabase MCP apply_migration tool. No
+   manual SQL Editor paste is needed when deploying from the AI
+   assistant. The migration completes in one call with no timeouts.
+
+4. All five indexes (composite, street, city, county, latlon) completed
+   successfully on the 2.39M-row WI table with no disk space issues.
+   The 10-8-26 NY deployment ran out of space on the latlon index — this
+   is not a universal problem. Check after each index and defer only if
+   it actually fails.
+
+5. The county-at-a-time refresh_daily_state_features() completed all 820
+   daily features for WI in a SINGLE call with no timeout. The 10-10-26
+   DISTINCT ON rewrite is effective even for 2M+ row tables. The batched
+   fallback was not needed for WI.
+
+6. Spatial backfill is the most time-consuming step for large tables.
+   WI has 2.39M rows; at batch size 50000, ~48 backfill calls are needed.
+   The backfill is OPTIONAL — all core functionality works without it.
+   DEFER the spatial backfill if it would require too many calls. Run
+   steps 3-5 (cache, register, ZIP, daily features) first. Complete the
+   backfill during a maintenance window, then create the GiST index.
+
+7. Run state setup operations sequentially. The Kentucky rebuild showed that
+   parallel index work increases peak disk, WAL, and CPU usage and makes failures
+   harder to diagnose. Check each result before starting the next operation.
+
+8. Verification query after setup (run once to confirm everything in the state database):
+   SELECT
+     (SELECT COUNT(*) FROM locations_cache WHERE state = 'WI') as locations,
+     (SELECT COUNT(*) FROM zip_to_state WHERE state = 'WI') as zips,
+     (SELECT COUNT(*) FROM daily_state_features WHERE state = 'WI' AND feature_date = CURRENT_DATE) as features,
+     (SELECT listings FROM state_listing_urls WHERE state = 'WI') as listings,
+     (SELECT url FROM state_listing_urls WHERE state = 'WI') as url;
+
+11-10-26 FRONTEND AND MASTER-CATALOG LESSONS
+---------------------------------------------
+9. A frontend can use multiple Supabase projects by creating one client per
+   connection. Keep the current-state client and master-catalog client separate;
+   do not point Box3 at the master catalog.
+
+10. Verify the two sources independently after deployment:
+    - Current-state database: confirm the state table row count and one Box3
+      listing/RPC result.
+    - Master database: confirm state_listing_urls contains the state row, the
+      expected URL, and a numeric listings value. Sum all numeric listings rows
+      for the Homes Available headline.
+
+11. Keep the master catalog populated for every deployed state. A missing master
+    row makes the state selector display Coming Soon even when the state database
+    is healthy.
+
+12. ROLLDOWN-VITE BUILD FIX (IN deployment, 1.65M rows):
+    The Bolt deployment platform uses rolldown-vite instead of the real vite
+    package. This causes ERR_MODULE_NOT_FOUND when vite.config.ts imports from
+    'vite' or '@vitejs/plugin-react'. The fix is a zero-import vite.config.mjs
+    that uses esbuild's built-in JSX automatic runtime. See STEP 2a for full
+    details and supabase/frontend-templates/ for reference copies. This fix is
+    state-agnostic and does not need to be repeated per state.
+
+13. INDIANA NULL CITY BUGS (IN deployment, 1.65M rows, 12 counties):
+    a. refresh_locations_cache() failed with "null value in column city violates
+       not-null constraint" because some IN rows have NULL city values. Fix:
+       COALESCE(trim("city"), '') to convert NULL to empty string.
+    b. refresh_locations_cache() failed with "column source_county does not
+       exist" because empty-string quoting inside EXECUTE format() was mangled.
+       Fix: pass empty string as a $2 parameter instead of embedding in SQL.
+    c. refresh_locations_cache() INSERT had 4 target columns but only 3 SELECT
+       expressions — the state column was missing. Fix: add $1 (state) as the
+       first SELECT expression.
+    d. refresh_daily_state_features() failed with "null value in column city of
+       relation daily_state_features violates not-null constraint" because
+       trim(NULL) returns NULL, and the CASE expression fell through to
+       trim("city") which was NULL. Fix: COALESCE(trim("city"), '') in the CASE.
+    e. Empty-city cache entries (city='') never matched daily features because
+       daily features use city=county_name for empty cities. Fix: manually
+       inserted county-level features and updated cache to set city=county_name
+       for empty entries.
+
+    GENERAL LESSON: State CSV data quality varies. Some states have NULL city
+    values, empty city values, or city values that don't match county names.
+    The turnkey SQL now uses COALESCE to handle NULLs, but if a new state
+    deployment fails with a NOT NULL constraint violation on the city column,
+    check for NULL or empty city values in the state table and apply the same
+    COALESCE pattern. The fixes are already in turnkey_setup-12-1-26.sql.
+
+14. INDIANA ID COLUMN MIGRATION (IN deployment, 1.65M rows):
+    The IN table was imported without an id column. Adding a bigint id column
+    with a primary key on a 1.65M-row table requires splitting into 3 steps to
+    avoid migration timeouts:
+      Step 1: ALTER TABLE "IN" ADD COLUMN id bigint; (fast, adds nullable column)
+      Step 2: Populate via a sequence — CREATE SEQUENCE, UPDATE each row with
+              nextval(), then set NOT NULL. Use execute_sql for the UPDATE
+              since it may timeout in apply_migration on large tables.
+      Step 3: ALTER TABLE "IN" ADD PRIMARY KEY (id); (fast once populated)
+    GENERAL LESSON: For large state tables missing the id column, split the
+    migration into add-column, populate, and add-constraint steps. Do not
+    attempt all three in a single migration.
+
+15. EDGE FUNCTIONS SILENTLY NOT DEPLOYED (IN deployment, Area Info blank):
+    Symptom: in.homeofday.com Area Information showed no Wikipedia summary
+    and "Census demographics are unavailable", while ky.homeofday.com worked.
+    Root cause: the project was copied from KY, including
+    supabase/functions-deploy-state.json (KY's deploy fingerprints). The
+    deploy tool compared file hashes, saw "no change", and deployed NOTHING.
+    mcp__supabase__list_edge_functions returned [] and every function URL
+    returned {"code":"NOT_FOUND"}.
+    Fix for every new state (STEP 4 below):
+      a) Run mcp__supabase__list_edge_functions. If it does not list all 10
+         functions, the deploy record is stale.
+      b) Make a real or whitespace change (e.g. append a trailing newline) to
+         each undeployed supabase/functions/<slug>/index.ts — editing the
+         hashes in functions-deploy-state.json alone does NOT work.
+      c) Run mcp__supabase__deploy_edge_functions, then list again.
+
+16. WIKIPEDIA OVERVIEW FOR SMALL TOWNS (IN deployment):
+    The old wikipedia-summary did a free-text search for "CITY, IN", which
+    often returned the wrong article. It now maps the state code to the full
+    name and tries, in order: exact title "City, Indiana" -> "City County,
+    Indiana" -> free-text search. Disambiguation pages are skipped. City
+    names in ALL CAPS from the CSV are title-cased first. No API key needed
+    (Wikipedia REST API is free). Works for all 50 states unchanged.
+
+17. HOMES AVAILABLE / STATE SELECTOR SHOWED ONLY ONE STATE (IN deployment):
+    Symptom: Homes Available showed only the state's own count (1,646,342)
+    instead of the ~35M all-state total, and every state in the selector
+    said "Coming soon".
+    Root cause: .env had no VITE_MASTER_SUPABASE_URL /
+    VITE_MASTER_SUPABASE_ANON_KEY, so the frontend silently fell back to
+    the state's OWN database, whose state_listing_urls has one row.
+    Fix (every new state, part of STEP 2):
+      MASTER DATABASE = https://rnnympqmqnczburucqxn.supabase.co
+      (same database the main homeofday.com site uses). Add to .env:
+        VITE_MASTER_SUPABASE_URL=https://rnnympqmqnczburucqxn.supabase.co
+        VITE_MASTER_SUPABASE_ANON_KEY=<public anon key; copy the line from
+          this project's .env — it is a browser-visible read-only key>
+      Then rebuild and republish. Also confirm the new state's row exists in
+      the MASTER state_listing_urls (state, state_full, listings, url).
+    Verify: dist/assets/*.js contains "rnnympqmqnczburucqxn", Homes
+    Available shows the multi-state total, selector shows active states.
+
+18. AREA INFORMATION MISSING AFTER A TEXT SEARCH (IN deployment):
+    Symptom: searching an address (e.g. "5832 Winthrop Ave, Indianapolis,
+    IN 46220") showed Street View + 360 view but NO Area Information tabs
+    and no state map; location badge read ", IN".
+    Root cause: Box3.tsx hid <AreaInfo> and <StateMap> when
+    entry.isGoogleAddress was true, and Google-geocoded entries have no
+    county (city) / county_name fields, so city-based lookups got "".
+    Fix (shared frontend, already in this template):
+      - Box3.tsx: AreaInfo renders for BOTH native-database matches and
+        Google address matches; StateMap renders whenever lat/lon/state exist.
+      - AreaInfo.tsx: cityFromAddress() derives the city from the address
+        text ("street, CITY, ST ZIP, USA") when entry.county is empty; it
+        feeds the Wikipedia Overview and the City field. County falls back
+        to the Census county name returned by area-demographics.
+      - All three tabs (Overview, Demographics, Nearby) run off lat/lon, so
+        any search result with coordinates gets the full Area Information.
+    Verify: search a street address in the new state AND an address from
+    the native table; both must show the 3 tabs with data.
+
+19. SITE DEFAULTED TO TEXAS INSTEAD OF THE HOME STATE (IN deployment):
+    Symptom: Bolt preview (and any host that is not xx.homeofday.com)
+    opened on "Texas" / "TX is coming soon" instead of Indiana.
+    Root cause: the home state came only from the subdomain, ?SI=XX, or
+    the build-time SI=XX shell variable. Bolt's preview and publish run
+    "npm run build" WITHOUT SI, so no state was locked and the app fell
+    back to the visitor's last saved / guessed state.
+    Fix (shared frontend, already in this template):
+      - src/utils/subdomain.ts also reads VITE_STATE_INITIAL from .env.
+        Priority: subdomain -> ?SI= -> SI build var -> VITE_STATE_INITIAL.
+      - Each state's .env MUST contain:  VITE_STATE_INITIAL=XX
+        (IN project: VITE_STATE_INITIAL=IN).
+    Verify: run a plain "npm run build" (no SI) and open the preview; the
+    state selector must show the home state with its listings.
+
+GENERAL LESSONS (carried forward):
+9. Do not treat a large-state setup as one deployment. Import the state
+   table, verify the required columns, and confirm the row count before
+   creating indexes.
+
+10. Run each index as its own database operation using setup_state_step2_index().
+    Recommended order: composite, street, city, county, then latlon. Verify the
+    index list after each operation. A failed index must not block cache setup,
+    registration, or the other independent indexes.
+
+11. Do not repeatedly retry an index after an insufficient-storage error. Leave
+    that index for a maintenance window after storage is available.
+
+12. Run cache refresh, state registration, ZIP loading, and daily-feature
+    creation as separate operations. If one times out, resume from that
+    operation only.
+
+13. After every major operation, verify a small result: row count, index list,
+    cached listing total, registered subdomain row, ZIP count, or one daily
+    feature.
+
+14. Spatial address protocol for the next state:
+    a. The user types an address, even when it is not present in the state table.
+    b. The existing geocoding service converts that typed address into latitude and
+       longitude. The database should not try to geocode or text-scan millions
+       of rows.
+    c. setup_state_spatial_column() adds a geography(Point, 4326) column.
+    d. setup_state_spatial_backfill() is called repeatedly in bounded batches so
+       geometry creation can be paused and resumed.
+    e. setup_state_spatial_index() creates the GiST index only after backfill is
+       complete.
+    f. find_closest_address(state, latitude, longitude) uses PostGIS KNN ordering
+       and returns the closest stored address plus exact distance in miles.
+    g. An optional radius in meters can enforce a maximum acceptable distance.
+
+15. If PostGIS setup cannot be completed because of storage or extension limits,
+    use the existing latitude/longitude bounding-box function as the documented
+    fallback. Do not run an unbounded exact-distance sort as the normal path.

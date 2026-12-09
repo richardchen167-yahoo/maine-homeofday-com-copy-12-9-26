@@ -1,0 +1,1 @@
+CREATE INDEX IF NOT EXISTS idx_nc_stnam_trgm ON "NC" USING gin ("StNam_Full" gin_trgm_ops);

@@ -1,0 +1,1 @@
+CREATE INDEX IF NOT EXISTS idx_nc_county_trgm ON "NC" USING gin ("County" gin_trgm_ops);

@@ -1,0 +1,1 @@
+CREATE INDEX IF NOT EXISTS idx_nc_zip_btree ON "NC" USING btree ("Zip_Code");

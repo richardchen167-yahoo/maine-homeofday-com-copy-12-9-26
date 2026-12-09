@@ -1,0 +1,1 @@
+CREATE INDEX IF NOT EXISTS idx_nc_postcity_trgm ON "NC" USING gin ("Post_City" gin_trgm_ops);
