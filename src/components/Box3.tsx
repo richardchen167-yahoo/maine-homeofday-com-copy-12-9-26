@@ -24,6 +24,7 @@ interface Props {
   selectedCounty: string | null;
   selectedCity: string | null;
   isLoading: boolean;
+  noImageryForDate: boolean;
   gameMode: boolean;
   noDataForState: boolean;
   onPrevListing: () => void;
@@ -274,7 +275,7 @@ function PhotoSlider({ urls, entryId }: { urls: (string | null)[]; entryId: stri
   );
 }
 
-export default function Box3({ entry, selectedDate, selectedState, selectedCounty, selectedCity, isLoading, gameMode, noDataForState, onPrevListing, onNextListing, onNoImagery, listingBrowsing, hasDatedListings, searchNotice }: Props) {
+export default function Box3({ entry, selectedDate, selectedState, selectedCounty, selectedCity, isLoading, noImageryForDate, gameMode, noDataForState, onPrevListing, onNextListing, onNoImagery, listingBrowsing, hasDatedListings, searchNotice }: Props) {
   const [revealed, setRevealed] = useState(false);
   const [countyCount, setCountyCount] = useState<number | null>(null);
   const [counting, setCounting] = useState(false);
@@ -431,8 +432,9 @@ export default function Box3({ entry, selectedDate, selectedState, selectedCount
         padding: '14px 16px', marginBottom: '14px',
       }}>
         {isLoading ? (
-          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '44px' }}>
-            <span style={{ fontSize: 28 }}>⏳</span>
+          <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', gap: '8px', minHeight: '72px' }}>
+            <span style={{ fontSize: 24 }}>⏳</span>
+            <span style={{ fontSize: 13, color: '#92400e', fontWeight: 700 }}>Finding the next home listing</span>
           </div>
         ) : noDataForState ? (
           <div style={{ textAlign: 'center', padding: '24px 12px' }}>
@@ -442,6 +444,15 @@ export default function Box3({ entry, selectedDate, selectedState, selectedCount
             <p style={{ fontSize: 13, color: '#a16207', margin: 0, lineHeight: 1.6 }}>
               Listings for {selectedState ? selectedState : 'this state'} are being prepared.
               Please check back shortly.
+            </p>
+          </div>
+        ) : noImageryForDate ? (
+          <div style={{ textAlign: 'center', padding: '24px 12px' }}>
+            <p style={{ fontSize: 14, fontWeight: 700, color: '#78350f', margin: '0 0 6px' }}>
+              No home listing with available imagery was found for this date.
+            </p>
+            <p style={{ fontSize: 12, color: '#a16207', margin: 0 }}>
+              Try another date or location.
             </p>
           </div>
         ) : (

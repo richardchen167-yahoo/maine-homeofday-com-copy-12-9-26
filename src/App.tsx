@@ -9,6 +9,7 @@ import {
   fetchHomes1StateCounts,
   fetchStateListingUrls,
   fetchAlternativeDatedHome,
+  checkStaticCoordinateImagery,
   reverseGeocodeZip,
   RankedLocation,
   StateListingUrl,
@@ -40,6 +41,43 @@ function saveLocation(loc: SavedLocation) {
   } catch { /* ignore */ }
 }
 
+async function confirmHomeImagery(entry: HomeEntry, cache: Map<string, boolean>): Promise<boolean> {
+  const key = `${entry.state ?? ''}:${entry.id}`;
+  const cached = cache.get(key);
+  if (cached !== undefined) return cached;
+  if (entry.latitude == null || entry.longitude == null) {
+    cache.set(key, false);
+    return false;
+  }
+  if (await checkStaticCoordinateImagery(entry.latitude, entry.longitude)) {
+    cache.set(key, true);
+    return true;
+  }
+  const available = await checkPanoramaAvailability(entry.latitude, entry.longitude);
+  cache.set(key, available);
+  return available;
+}
+
+async function findConfirmedDatedAlternative(
+  date: string,
+  state: string,
+  county: string,
+  city: string | null,
+  currentId: string,
+  direction: number,
+  cache: Map<string, boolean>,
+): Promise<HomeEntry | null> {
+  let candidateId = currentId;
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const candidate = await fetchAlternativeDatedHome(date, state, county, city, candidateId, direction);
+    if (!candidate || candidate.id === candidateId) return null;
+    candidateId = candidate.id;
+    if (cache.get(`${candidate.state ?? state}:${candidate.id}`) === false) continue;
+    if (await confirmHomeImagery(candidate, cache)) return candidate;
+  }
+  return null;
+}
+
 import { getTodayEST, registerCityState } from './utils/DateUtils';
 import ExternalHeader from './components/ExternalHeader';
 import ExternalFooter from './components/ExternalFooter';
@@ -50,6 +88,7 @@ import Box4 from './components/Box4';
 import HomesCalendarModal from './components/HomesCalendarModal';
 import ShareModal from './components/ShareModal';
 import { useFavorites, FavoriteItem } from './components/favorites';
+import { checkPanoramaAvailability } from './components/PanoramaViewer';
 
 export default function App() {
   const [selectedDate, setSelectedDate] = useState<string>(getTodayEST);
@@ -70,11 +109,13 @@ export default function App() {
   const [noDataForState, setNoDataForState] = useState(false);
   const [refreshNonce, setRefreshNonce] = useState(0);
   const [listingBrowsing, setListingBrowsing] = useState(false);
+  const [isFindingListing, setIsFindingListing] = useState(false);
+  const [noImageryForDate, setNoImageryForDate] = useState(false);
   const [searchNotice, setSearchNotice] = useState<{ query: string; distance: number | null; matchedAddress: string | null } | null>(null);
   const { favorites, isFavorited, toggleFavorite } = useFavorites();
   const fetchRequestId = useRef(0);
   const skipNextLocationFetch = useRef(false);
-  const imageryFallbackAttempted = useRef<Set<string>>(new Set());
+  const imageryAvailability = useRef<Map<string, boolean>>(new Map());
   const imageryFallbackInProgress = useRef(false);
 
   useEffect(() => {
@@ -135,37 +176,33 @@ export default function App() {
     }
   }, [selectedState, selectedCounty, selectedCity]);
 
-  useEffect(() => {
-    imageryFallbackAttempted.current = new Set();
-  }, [selectedDate, selectedState, selectedCounty, selectedCity]);
-
   async function handleNoImagery(entryId: string) {
     if (!selectedState || !selectedCounty) return;
     if (imageryFallbackInProgress.current || displayEntry?.id !== entryId) return;
-    if (imageryFallbackAttempted.current.has(entryId)) return;
-    imageryFallbackAttempted.current.add(entryId);
+    imageryAvailability.current.set(`${displayEntry.state ?? selectedState}:${entryId}`, false);
     imageryFallbackInProgress.current = true;
+    setDisplayEntry(null);
+    setNoImageryForDate(false);
+    setIsFindingListing(true);
     try {
-      const currentDate = displayEntry?.date || selectedDate;
-      let currentId = entryId;
-      for (let attempt = 0; attempt < 20; attempt += 1) {
-        const alternative = await fetchAlternativeDatedHome(
-          currentDate,
-          selectedState,
-          selectedCounty,
-          selectedCity,
-          currentId,
-        );
-        if (!alternative || alternative.id === currentId) break;
-        if (imageryFallbackAttempted.current.has(alternative.id)) {
-          currentId = alternative.id;
-          continue;
-        }
+      const currentDate = displayEntry.date || selectedDate;
+      const alternative = await findConfirmedDatedAlternative(
+        currentDate,
+        selectedState,
+        selectedCounty,
+        selectedCity,
+        entryId,
+        1,
+        imageryAvailability.current,
+      );
+      if (alternative) {
         setDisplayEntry(alternative);
-        return;
+      } else {
+        setNoImageryForDate(true);
       }
     } finally {
       imageryFallbackInProgress.current = false;
+      setIsFindingListing(false);
     }
   }
 
@@ -206,18 +243,34 @@ export default function App() {
     async (date: string, location: LocationFilter) => {
       const requestId = ++fetchRequestId.current;
       setIsLoading(true);
+      setIsFindingListing(true);
+      setNoImageryForDate(false);
+      setDisplayEntry(null);
 
       const dailyHome = await fetchDailyStateFeature(date, location);
-      const home = dailyHome ?? await fetchRandomHome(date, location);
+      const initialHome = dailyHome ?? await fetchRandomHome(date, location);
+      let home: HomeEntry | null = null;
+
+      if (initialHome && await confirmHomeImagery(initialHome, imageryAvailability.current)) {
+        home = initialHome;
+      } else if (initialHome && location.state && location.county_name) {
+        home = await findConfirmedDatedAlternative(
+          date,
+          location.state,
+          location.county_name,
+          location.city,
+          initialHome.id,
+          1,
+          imageryAvailability.current,
+        );
+      }
 
       if (requestId !== fetchRequestId.current) return;
 
-      if (home) {
-        setDisplayEntry(home);
-      } else {
-        setDisplayEntry(null);
-      }
+      setDisplayEntry(home);
+      setNoImageryForDate(!home);
       setIsLoading(false);
+      setIsFindingListing(false);
     },
     []
   );
@@ -340,19 +393,29 @@ export default function App() {
 
   async function handleBrowseListing(direction: number) {
     if (!selectedState || !selectedCounty || !displayEntry || listingBrowsing) return;
+    const currentEntry = displayEntry;
     setListingBrowsing(true);
+    setIsFindingListing(true);
+    setNoImageryForDate(false);
+    setDisplayEntry(null);
     try {
-      const home = await fetchAlternativeDatedHome(
-        displayEntry.date || selectedDate,
+      const home = await findConfirmedDatedAlternative(
+        currentEntry.date || selectedDate,
         selectedState,
         selectedCounty,
         selectedCity,
-        displayEntry.id,
+        currentEntry.id,
         direction,
+        imageryAvailability.current,
       );
-      if (home && home.id !== displayEntry.id) setDisplayEntry(home);
+      if (home) {
+        setDisplayEntry(home);
+      } else {
+        setNoImageryForDate(true);
+      }
     } finally {
       setListingBrowsing(false);
+      setIsFindingListing(false);
     }
   }
 
@@ -414,7 +477,8 @@ export default function App() {
             selectedState={selectedState}
             selectedCounty={selectedCounty}
             selectedCity={selectedCity}
-            isLoading={isLoading}
+            isLoading={isLoading || isFindingListing}
+            noImageryForDate={noImageryForDate}
             gameMode={gameMode}
             noDataForState={noDataForState}
             onPrevListing={() => { void handleBrowseListing(-1); }}
