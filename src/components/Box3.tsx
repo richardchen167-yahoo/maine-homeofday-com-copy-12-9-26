@@ -30,7 +30,7 @@ interface Props {
   onNextListing: () => void;
   onNoImagery: (entryId: string) => void;
   listingBrowsing: boolean;
-  hasExtraHomes: boolean;
+  hasDatedListings: boolean;
   searchNotice: { query: string; distance: number | null; matchedAddress: string | null } | null;
 }
 
@@ -274,7 +274,7 @@ function PhotoSlider({ urls, entryId }: { urls: (string | null)[]; entryId: stri
   );
 }
 
-export default function Box3({ entry, selectedDate, selectedState, selectedCounty, selectedCity, isLoading, gameMode, noDataForState, onPrevListing, onNextListing, onNoImagery, listingBrowsing, hasExtraHomes, searchNotice }: Props) {
+export default function Box3({ entry, selectedDate, selectedState, selectedCounty, selectedCity, isLoading, gameMode, noDataForState, onPrevListing, onNextListing, onNoImagery, listingBrowsing, hasDatedListings, searchNotice }: Props) {
   const [revealed, setRevealed] = useState(false);
   const [countyCount, setCountyCount] = useState<number | null>(null);
   const [counting, setCounting] = useState(false);
@@ -392,29 +392,29 @@ export default function Box3({ entry, selectedDate, selectedState, selectedCount
               📍 {cityWithState(entry.county, entry.state, entry.county_name)}
             </span>
           )}
-          {/* Previous / Next listing arrows — cycle undated extras for this city */}
+          {/* Previous / Next listing arrows — browse same-date listings with coordinates */}
           {entry && !gameMode && !entry.isGoogleAddress && (
             <div style={{ display: 'flex', gap: '2px', marginLeft: '4px' }}>
               <button
                 onClick={onPrevListing}
-                disabled={listingBrowsing || !hasExtraHomes}
-                title={hasExtraHomes ? 'Previous listing' : 'No additional listings for this location'}
+                disabled={listingBrowsing || !hasDatedListings}
+                title={hasDatedListings ? 'Previous listing for this date' : 'No additional listings for this date'}
                 style={{
                   background: 'rgba(180,83,9,0.1)', border: '1px solid rgba(180,83,9,0.3)',
-                  borderRadius: '6px', cursor: listingBrowsing || !hasExtraHomes ? 'default' : 'pointer',
-                  opacity: listingBrowsing || !hasExtraHomes ? 0.4 : 1,
+                  borderRadius: '6px', cursor: listingBrowsing || !hasDatedListings ? 'default' : 'pointer',
+                  opacity: listingBrowsing || !hasDatedListings ? 0.4 : 1,
                   padding: '2px 8px', fontSize: 14, fontWeight: 700, color: '#78350f',
                   lineHeight: 1, display: 'flex', alignItems: 'center',
                 }}
               >‹</button>
               <button
                 onClick={onNextListing}
-                disabled={listingBrowsing || !hasExtraHomes}
-                title={hasExtraHomes ? 'Next listing' : 'No additional listings for this location'}
+                disabled={listingBrowsing || !hasDatedListings}
+                title={hasDatedListings ? 'Next listing for this date' : 'No additional listings for this date'}
                 style={{
                   background: 'rgba(180,83,9,0.1)', border: '1px solid rgba(180,83,9,0.3)',
-                  borderRadius: '6px', cursor: listingBrowsing || !hasExtraHomes ? 'default' : 'pointer',
-                  opacity: listingBrowsing || !hasExtraHomes ? 0.4 : 1,
+                  borderRadius: '6px', cursor: listingBrowsing || !hasDatedListings ? 'default' : 'pointer',
+                  opacity: listingBrowsing || !hasDatedListings ? 0.4 : 1,
                   padding: '2px 8px', fontSize: 14, fontWeight: 700, color: '#78350f',
                   lineHeight: 1, display: 'flex', alignItems: 'center',
                 }}
@@ -501,7 +501,7 @@ export default function Box3({ entry, selectedDate, selectedState, selectedCount
       )}
       {entry && !gameMode && entry.latitude != null && entry.longitude != null && streetViewUnavailable && panoramaUnavailable && (
         <p style={{ margin: '0 0 14px', color: '#78716c', fontSize: 13, textAlign: 'center' }}>
-          No Streetview imagery or map available.
+          Both Street View photos/map and 360° Interactive View are not available.
         </p>
       )}
 

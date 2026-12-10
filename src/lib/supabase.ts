@@ -204,10 +204,14 @@ async function fetchStateListingRow(
     .not('longitude', 'is', null);
 
   if (city) query = query.eq('city', city);
-  if (currentOid && direction !== null) {
-    query = direction >= 0
-      ? query.gt('id', currentOid).order('id', { ascending: true })
-      : query.lt('id', currentOid).order('id', { ascending: false });
+  if (direction !== null) {
+    if (currentOid) {
+      query = direction >= 0
+        ? query.gt('id', currentOid).order('id', { ascending: true })
+        : query.lt('id', currentOid).order('id', { ascending: false });
+    } else {
+      query = query.order('id', { ascending: direction >= 0 });
+    }
   } else {
     query = query.order('id', { ascending: true });
   }
@@ -249,59 +253,6 @@ function stateListingToHome(row: StateListingRow, state: string, date: string, f
     postcode: row.postcode,
     latitude: row.latitude,
     longitude: row.longitude,
-  };
-}
-
-export interface UndatedHomeResult {
-  home: HomeEntry;
-  totalCount: number;
-  cityScope: string | null;
-}
-
-export async function fetchUndatedHome(
-  date: string,
-  state: string,
-  countyName: string | null,
-  city: string | null,
-  offset: number,
-  allowCountyFallback = false,
-): Promise<UndatedHomeResult | null> {
-  const requestedCity = city?.trim() || null;
-  const { data, error } = await supabase.rpc('get_undated_home', {
-    p_date: date,
-    p_state: state.trim().toUpperCase(),
-    p_county_name: countyName?.trim() ?? null,
-    p_city: requestedCity,
-    p_offset: Math.max(0, offset),
-  }).maybeSingle();
-
-  if (error) console.warn('get_undated_home failed:', error.message);
-
-  if (!error && data) {
-    const row = data as StateListingRow & { total_count: number };
-    return {
-      home: stateListingToHome(row, state.trim().toUpperCase(), date, requestedCity),
-      totalCount: Number(row.total_count ?? 0),
-      cityScope: requestedCity,
-    };
-  }
-
-  if (!allowCountyFallback || !requestedCity) return null;
-  const fallback = await supabase.rpc('get_undated_home', {
-    p_date: date,
-    p_state: state.trim().toUpperCase(),
-    p_county_name: countyName?.trim() ?? null,
-    p_city: null,
-    p_offset: Math.max(0, offset),
-  }).maybeSingle();
-  if (fallback.error) console.warn('get_undated_home county fallback failed:', fallback.error.message);
-  if (fallback.error || !fallback.data) return null;
-
-  const row = fallback.data as StateListingRow & { total_count: number };
-  return {
-    home: stateListingToHome(row, state.trim().toUpperCase(), date, requestedCity),
-    totalCount: Number(row.total_count ?? 0),
-    cityScope: null,
   };
 }
 
@@ -398,6 +349,7 @@ export async function fetchAlternativeDatedHome(
   countyName: string | null,
   city: string | null,
   currentId: string,
+  direction = 1,
 ): Promise<HomeEntry | null> {
   const stateTable = state.trim().toUpperCase();
   const county = countyName?.trim() || '';
@@ -406,12 +358,12 @@ export async function fetchAlternativeDatedHome(
   const requestedCity = city?.trim() || null;
 
   async function findAlternative(cityScope: string | null): Promise<HomeEntry | null> {
-    const next = await fetchStateListingRow(stateTable, date, county, cityScope, currentId, 1);
+    const next = await fetchStateListingRow(stateTable, date, county, cityScope, currentId, direction);
     if (next && String(next.id) !== currentId) {
       return stateListingToHome(next, stateTable, date, requestedCity);
     }
 
-    const first = await fetchStateListingRow(stateTable, date, county, cityScope, null, null);
+    const first = await fetchStateListingRow(stateTable, date, county, cityScope, null, direction);
     if (!first || String(first.id) === currentId) return null;
     return stateListingToHome(first, stateTable, date, requestedCity);
   }

@@ -8,7 +8,6 @@ import {
   fetchRankedLocations,
   fetchHomes1StateCounts,
   fetchStateListingUrls,
-  fetchUndatedHome,
   fetchAlternativeDatedHome,
   reverseGeocodeZip,
   RankedLocation,
@@ -71,7 +70,6 @@ export default function App() {
   const [noDataForState, setNoDataForState] = useState(false);
   const [refreshNonce, setRefreshNonce] = useState(0);
   const [listingBrowsing, setListingBrowsing] = useState(false);
-  const [extras, setExtras] = useState<{ total: number; offset: number } | null>(null);
   const [searchNotice, setSearchNotice] = useState<{ query: string; distance: number | null; matchedAddress: string | null } | null>(null);
   const { favorites, isFavorited, toggleFavorite } = useFavorites();
   const fetchRequestId = useRef(0);
@@ -148,19 +146,22 @@ export default function App() {
     imageryFallbackAttempted.current.add(entryId);
     imageryFallbackInProgress.current = true;
     try {
+      const currentDate = displayEntry?.date || selectedDate;
       let currentId = entryId;
       for (let attempt = 0; attempt < 20; attempt += 1) {
         const alternative = await fetchAlternativeDatedHome(
-          selectedDate,
+          currentDate,
           selectedState,
           selectedCounty,
           selectedCity,
           currentId,
         );
-        if (!alternative || imageryFallbackAttempted.current.has(alternative.id)) break;
-        imageryFallbackAttempted.current.add(alternative.id);
+        if (!alternative || alternative.id === currentId) break;
+        if (imageryFallbackAttempted.current.has(alternative.id)) {
+          currentId = alternative.id;
+          continue;
+        }
         setDisplayEntry(alternative);
-        currentId = alternative.id;
         return;
       }
     } finally {
@@ -337,51 +338,19 @@ export default function App() {
     setIsLoading(false);
   }
 
-  async function loadExtras(date: string, state: string | null, county: string | null, city: string | null, offset: number, allowCountyFallback = false) {
-    const result = await fetchUndatedHome(date, state ?? '', county, city, offset, allowCountyFallback);
-    if (!result) {
-      setExtras({ total: 0, offset: 0 });
-      return null;
-    }
-    setExtras({ total: result.totalCount, offset });
-    return result.home;
-  }
-
-  useEffect(() => {
-    let cancelled = false;
-    async function primeExtras() {
-      if (!selectedState || !selectedCounty || !initialLocationReady) return;
-      const first = await fetchUndatedHome(selectedDate, selectedState, selectedCounty, selectedCity, 0, true);
-      if (cancelled) return;
-      setExtras(first ? { total: first.totalCount, offset: 0 } : { total: 0, offset: 0 });
-    }
-    primeExtras();
-    return () => { cancelled = true; };
-  }, [initialLocationReady, selectedDate, selectedState, selectedCounty, selectedCity]);
-
-  async function handlePrevListing() {
-    if (!selectedState || listingBrowsing || !extras || extras.total === 0) return;
+  async function handleBrowseListing(direction: number) {
+    if (!selectedState || !selectedCounty || !displayEntry || listingBrowsing) return;
     setListingBrowsing(true);
     try {
-      const nextOffset = extras.offset <= 0 ? extras.total - 1 : extras.offset - 1;
-      const home = await loadExtras(selectedDate, selectedState, selectedCounty, selectedCity, nextOffset, true);
-      if (home) setDisplayEntry(home);
-    } catch {
-      setExtras({ total: 0, offset: 0 });
-    } finally {
-      setListingBrowsing(false);
-    }
-  }
-
-  async function handleNextListing() {
-    if (!selectedState || listingBrowsing || !extras || extras.total === 0) return;
-    setListingBrowsing(true);
-    try {
-      const nextOffset = extras.offset + 1 >= extras.total ? 0 : extras.offset + 1;
-      const home = await loadExtras(selectedDate, selectedState, selectedCounty, selectedCity, nextOffset, true);
-      if (home) setDisplayEntry(home);
-    } catch {
-      setExtras({ total: 0, offset: 0 });
+      const home = await fetchAlternativeDatedHome(
+        displayEntry.date || selectedDate,
+        selectedState,
+        selectedCounty,
+        selectedCity,
+        displayEntry.id,
+        direction,
+      );
+      if (home && home.id !== displayEntry.id) setDisplayEntry(home);
     } finally {
       setListingBrowsing(false);
     }
@@ -448,11 +417,11 @@ export default function App() {
             isLoading={isLoading}
             gameMode={gameMode}
             noDataForState={noDataForState}
-            onPrevListing={handlePrevListing}
-            onNextListing={handleNextListing}
+            onPrevListing={() => { void handleBrowseListing(-1); }}
+            onNextListing={() => { void handleBrowseListing(1); }}
             onNoImagery={handleNoImagery}
             listingBrowsing={listingBrowsing}
-            hasExtraHomes={!!extras && extras.total > 0}
+            hasDatedListings={!!displayEntry && !!selectedState && !!selectedCounty}
             searchNotice={searchNotice}
           />
           <Box4 selectedDate={selectedDate} selectedCity={selectedCity} />
