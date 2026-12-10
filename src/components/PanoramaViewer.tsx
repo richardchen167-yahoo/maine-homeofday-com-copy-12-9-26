@@ -8,56 +8,6 @@ interface PanoramaViewerProps {
   onUnavailable?: () => void;
 }
 
-export async function checkPanoramaAvailability(lat: number, lng: number): Promise<boolean> {
-  try {
-    await loadGooglePlacesLibrary();
-    const maps = (window.google as any)?.maps;
-    if (!maps?.StreetViewPanorama || !maps.event) return false;
-
-    const container = document.createElement('div');
-    container.style.position = 'fixed';
-    container.style.left = '-10000px';
-    container.style.top = '0';
-    container.style.width = '1px';
-    container.style.height = '1px';
-    document.body.appendChild(container);
-
-    return await new Promise<boolean>((resolve) => {
-      let settled = false;
-      let panorama: any = null;
-      let statusListener: any = null;
-      const timer = window.setTimeout(() => settle(false), 4000);
-
-      function settle(available: boolean): void {
-        if (settled) return;
-        settled = true;
-        window.clearTimeout(timer);
-        if (statusListener && maps.event) maps.event.removeListener(statusListener);
-        if (panorama && maps.event) maps.event.clearInstanceListeners(panorama);
-        container.remove();
-        resolve(available);
-      }
-
-      try {
-        panorama = new maps.StreetViewPanorama(container, {
-          position: { lat, lng },
-          visible: false,
-        });
-        statusListener = maps.event.addListener(panorama, 'status_changed', () => {
-          const status = typeof panorama.getStatus === 'function' ? panorama.getStatus() : null;
-          if (status) settle(status === 'OK');
-        });
-        const status = typeof panorama.getStatus === 'function' ? panorama.getStatus() : null;
-        if (status) settle(status === 'OK');
-      } catch {
-        settle(false);
-      }
-    });
-  } catch {
-    return false;
-  }
-}
-
 export default function PanoramaViewer({ lat, lng, onUnavailable }: PanoramaViewerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const panoRef = useRef<any>(null);

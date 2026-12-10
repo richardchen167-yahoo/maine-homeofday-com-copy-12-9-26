@@ -14,51 +14,6 @@ export function generateStreetViewUrls(lat: number, lon: number): string[] {
   );
 }
 
-function imageLoads(url: string, timeoutMs = 6000): Promise<boolean> {
-  return new Promise((resolve) => {
-    const image = new Image();
-    const timer = window.setTimeout(() => {
-      image.src = '';
-      resolve(false);
-    }, timeoutMs);
-    image.onload = () => {
-      window.clearTimeout(timer);
-      resolve(true);
-    };
-    image.onerror = () => {
-      window.clearTimeout(timer);
-      resolve(false);
-    };
-    image.src = url;
-  });
-}
-
-export async function checkStaticCoordinateImagery(lat: number, lon: number): Promise<boolean> {
-  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
-
-  let streetViewAvailable = false;
-  try {
-    const response = await fetch(
-      `${supabaseUrl}/functions/v1/streetview-image?metadata=1&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`,
-      { headers: { Authorization: `Bearer ${supabaseAnonKey}` } },
-    );
-    if (response.ok) {
-      const data = await response.json() as { status?: string };
-      streetViewAvailable = data.status === 'OK';
-    }
-  } catch {
-    streetViewAvailable = false;
-  }
-
-  if (streetViewAvailable) {
-    const streetViewResults = await Promise.all(generateStreetViewUrls(lat, lon).map((url) => imageLoads(url)));
-    if (streetViewResults.some(Boolean)) return true;
-  }
-
-  const mapUrl = `https://maps.googleapis.com/maps/api/staticmap?center=${lat},${lon}&zoom=16&size=640x360&scale=2&maptype=roadmap&markers=color:red%7C${lat},${lon}`;
-  return imageLoads(mapUrl);
-}
-
 export interface HomeEntry {
   id: string;
   date: string;
