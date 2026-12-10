@@ -279,11 +279,19 @@ export default function Box3({ entry, selectedDate, selectedState, selectedCount
   const [countyCount, setCountyCount] = useState<number | null>(null);
   const [counting, setCounting] = useState(false);
   const [streetViewUnavailable, setStreetViewUnavailable] = useState(false);
+  const [panoramaUnavailable, setPanoramaUnavailable] = useState(false);
 
   useEffect(() => {
     setRevealed(false);
     setStreetViewUnavailable(false);
+    setPanoramaUnavailable(false);
   }, [entry?.id]);
+
+  useEffect(() => {
+    if (entry && streetViewUnavailable && panoramaUnavailable) {
+      onNoImagery(entry.id);
+    }
+  }, [entry, streetViewUnavailable, panoramaUnavailable, onNoImagery]);
 
   useEffect(() => {
     let isMounted = true;
@@ -484,14 +492,14 @@ export default function Box3({ entry, selectedDate, selectedState, selectedCount
           />
         </div>
       )}
-      {entry && !gameMode && entry.latitude != null && entry.longitude != null && streetViewUnavailable && (
+      {entry && !gameMode && entry.latitude != null && entry.longitude != null && streetViewUnavailable && panoramaUnavailable && (
         <p style={{ margin: '0 0 14px', color: '#78716c', fontSize: 13, textAlign: 'center' }}>
           No Streetview imagery or map available.
         </p>
       )}
 
       {/* Interactive 360° Street View — labeled "360° Interactive View" */}
-      {entry && !gameMode && entry.latitude != null && entry.longitude != null && !streetViewUnavailable && (
+      {entry && !gameMode && entry.latitude != null && entry.longitude != null && !panoramaUnavailable && (
         <div style={{
           marginBottom: '14px', borderRadius: '10px', overflow: 'hidden',
           border: '1.5px solid #d4e8df', background: '#fff',
@@ -510,7 +518,11 @@ export default function Box3({ entry, selectedDate, selectedState, selectedCount
             </span>
           </div>
           <div style={{ height: 360 }}>
-            <PanoramaViewer lat={entry.latitude} lng={entry.longitude} />
+            <PanoramaViewer
+            lat={entry.latitude}
+            lng={entry.longitude}
+            onUnavailable={() => setPanoramaUnavailable(true)}
+          />
           </div>
         </div>
       )}

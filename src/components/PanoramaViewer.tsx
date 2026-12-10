@@ -5,23 +5,36 @@ import { loadGooglePlacesLibrary } from '../utils/stateResolver';
 interface PanoramaViewerProps {
   lat: number;
   lng: number;
+  onUnavailable?: () => void;
 }
 
-export default function PanoramaViewer({ lat, lng }: PanoramaViewerProps) {
+export default function PanoramaViewer({ lat, lng, onUnavailable }: PanoramaViewerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const panoRef = useRef<any>(null);
   const [isReady, setIsReady] = useState(false);
   const [heading, setHeading] = useState(0);
   const [pitch, setPitch] = useState(5);
+  const unavailableRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
+    unavailableRef.current = false;
+
+    const reportUnavailable = () => {
+      if (cancelled || unavailableRef.current) return;
+      unavailableRef.current = true;
+      setIsReady(false);
+      onUnavailable?.();
+    };
 
     loadGooglePlacesLibrary().then(() => {
       if (cancelled || !containerRef.current) return;
 
       const maps = (window.google as any)?.maps;
-      if (!maps?.StreetViewPanorama || !maps.event || !containerRef.current) return;
+      if (!maps?.StreetViewPanorama || !maps.event || !containerRef.current) {
+        reportUnavailable();
+        return;
+      }
 
       const panorama = new maps.StreetViewPanorama(
         containerRef.current,
@@ -65,12 +78,24 @@ export default function PanoramaViewer({ lat, lng }: PanoramaViewerProps) {
         }
       );
 
+      const statusListener = maps.event.addListener(
+        panorama,
+        'status_changed',
+        () => {
+          const status = typeof panorama.getStatus === 'function' ? panorama.getStatus() : null;
+          if (status && status !== 'OK') reportUnavailable();
+        }
+      );
+
       setIsReady(true);
 
       return () => {
         maps.event.removeListener(povListener);
         maps.event.removeListener(positionListener);
+        maps.event.removeListener(statusListener);
       };
+    }).catch(() => {
+      reportUnavailable();
     });
 
     return () => {
