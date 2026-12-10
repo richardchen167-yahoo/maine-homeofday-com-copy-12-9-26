@@ -392,6 +392,33 @@ export async function fetchRandomHome(
   return row ? stateListingToHome(row, stateTable, date, requestedCity) : null;
 }
 
+export async function fetchAlternativeDatedHome(
+  date: string,
+  state: string,
+  countyName: string | null,
+  city: string | null,
+  currentId: string,
+): Promise<HomeEntry | null> {
+  const stateTable = state.trim().toUpperCase();
+  const county = countyName?.trim() || '';
+  if (!stateTable || !county) return null;
+
+  const requestedCity = city?.trim() || null;
+
+  async function findAlternative(cityScope: string | null): Promise<HomeEntry | null> {
+    const next = await fetchStateListingRow(stateTable, date, county, cityScope, currentId, 1);
+    if (next && String(next.id) !== currentId) {
+      return stateListingToHome(next, stateTable, date, requestedCity);
+    }
+
+    const first = await fetchStateListingRow(stateTable, date, county, cityScope, null, null);
+    if (!first || String(first.id) === currentId) return null;
+    return stateListingToHome(first, stateTable, date, requestedCity);
+  }
+
+  return await findAlternative(requestedCity) ?? (requestedCity ? await findAlternative(null) : null);
+}
+
 function addFeatureCity(content: string, state: string, city: string | null): string {
   const parts = content.split(',').map((part) => part.trim()).filter(Boolean);
   if (!city || parts.some((part) => part.toLowerCase() === city.toLowerCase())) return parts.join(', ');

@@ -28,6 +28,7 @@ interface Props {
   noDataForState: boolean;
   onPrevListing: () => void;
   onNextListing: () => void;
+  onNoImagery: (entryId: string) => void;
   listingBrowsing: boolean;
   hasExtraHomes: boolean;
   searchNotice: { query: string; distance: number | null; matchedAddress: string | null } | null;
@@ -273,7 +274,7 @@ function PhotoSlider({ urls, entryId }: { urls: (string | null)[]; entryId: stri
   );
 }
 
-export default function Box3({ entry, selectedDate, selectedState, selectedCounty, selectedCity, isLoading, gameMode, noDataForState, onPrevListing, onNextListing, listingBrowsing, hasExtraHomes, searchNotice }: Props) {
+export default function Box3({ entry, selectedDate, selectedState, selectedCounty, selectedCity, isLoading, gameMode, noDataForState, onPrevListing, onNextListing, onNoImagery, listingBrowsing, hasExtraHomes, searchNotice }: Props) {
   const [revealed, setRevealed] = useState(false);
   const [countyCount, setCountyCount] = useState<number | null>(null);
   const [counting, setCounting] = useState(false);
@@ -476,7 +477,10 @@ export default function Box3({ entry, selectedDate, selectedState, selectedCount
             lat={entry.latitude}
             lng={entry.longitude}
             entryId={entry.id}
-            onUnavailable={() => setStreetViewUnavailable(true)}
+            onUnavailable={() => {
+              setStreetViewUnavailable(true);
+              onNoImagery(entry.id);
+            }}
           />
         </div>
       )}
@@ -487,7 +491,7 @@ export default function Box3({ entry, selectedDate, selectedState, selectedCount
       )}
 
       {/* Interactive 360° Street View — labeled "360° Interactive View" */}
-      {entry && !gameMode && entry.latitude != null && entry.longitude != null && (
+      {entry && !gameMode && entry.latitude != null && entry.longitude != null && !streetViewUnavailable && (
         <div style={{
           marginBottom: '14px', borderRadius: '10px', overflow: 'hidden',
           border: '1.5px solid #d4e8df', background: '#fff',

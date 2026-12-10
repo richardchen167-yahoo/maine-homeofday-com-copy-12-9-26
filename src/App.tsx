@@ -9,6 +9,7 @@ import {
   fetchHomes1StateCounts,
   fetchStateListingUrls,
   fetchUndatedHome,
+  fetchAlternativeDatedHome,
   reverseGeocodeZip,
   RankedLocation,
   StateListingUrl,
@@ -75,6 +76,8 @@ export default function App() {
   const { favorites, isFavorited, toggleFavorite } = useFavorites();
   const fetchRequestId = useRef(0);
   const skipNextLocationFetch = useRef(false);
+  const imageryFallbackAttempted = useRef<Set<string>>(new Set());
+  const imageryFallbackInProgress = useRef(false);
 
   useEffect(() => {
     fetchStateListingUrls().then((urls) => {
@@ -133,6 +136,37 @@ export default function App() {
       });
     }
   }, [selectedState, selectedCounty, selectedCity]);
+
+  useEffect(() => {
+    imageryFallbackAttempted.current = new Set();
+  }, [selectedDate, selectedState, selectedCounty, selectedCity]);
+
+  async function handleNoImagery(entryId: string) {
+    if (!selectedState || !selectedCounty) return;
+    if (imageryFallbackInProgress.current || displayEntry?.id !== entryId) return;
+    if (imageryFallbackAttempted.current.has(entryId)) return;
+    imageryFallbackAttempted.current.add(entryId);
+    imageryFallbackInProgress.current = true;
+    try {
+      let currentId = entryId;
+      for (let attempt = 0; attempt < 20; attempt += 1) {
+        const alternative = await fetchAlternativeDatedHome(
+          selectedDate,
+          selectedState,
+          selectedCounty,
+          selectedCity,
+          currentId,
+        );
+        if (!alternative || imageryFallbackAttempted.current.has(alternative.id)) break;
+        imageryFallbackAttempted.current.add(alternative.id);
+        setDisplayEntry(alternative);
+        currentId = alternative.id;
+        return;
+      }
+    } finally {
+      imageryFallbackInProgress.current = false;
+    }
+  }
 
   useEffect(() => {
     if (!initialLocationReady || rankedLocations.length === 0) return;
@@ -416,6 +450,7 @@ export default function App() {
             noDataForState={noDataForState}
             onPrevListing={handlePrevListing}
             onNextListing={handleNextListing}
+            onNoImagery={handleNoImagery}
             listingBrowsing={listingBrowsing}
             hasExtraHomes={!!extras && extras.total > 0}
             searchNotice={searchNotice}
