@@ -9,6 +9,7 @@ import {
   fetchHomes1StateCounts,
   fetchStateListingUrls,
   fetchUndatedHome,
+  reverseGeocodeZip,
   RankedLocation,
   StateListingUrl,
   SearchResult,
@@ -199,6 +200,28 @@ export default function App() {
       city: selectedCity,
     });
   }, [fetchEntries, selectedDate, selectedState, selectedCounty, selectedCity, refreshNonce]);
+
+  useEffect(() => {
+    const entry = displayEntry;
+    if (!entry) return;
+    if (entry.postcode != null && String(entry.postcode).trim() !== '') return;
+    if (entry.latitude == null || entry.longitude == null) return;
+    let cancelled = false;
+    reverseGeocodeZip(entry.latitude, entry.longitude).then((zip) => {
+      if (!zip || cancelled) return;
+      setDisplayEntry((current) => {
+        if (!current || current.id !== entry.id) return current;
+        const zipText = String(zip).trim();
+        if (!zipText || current.content.includes(zipText)) return { ...current, postcode: zipText };
+        const statePart = (current.state ?? '').toUpperCase();
+        const content = statePart && current.content.endsWith(`, ${statePart}`)
+          ? `${current.content} ${zipText}`
+          : `${current.content}, ${zipText}`;
+        return { ...current, postcode: zipText, content };
+      });
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [displayEntry]);
 
   function handleDateChange(date: string) {
     setSelectedDate(date);

@@ -12,6 +12,40 @@ Deno.serve(async (req: Request) => {
 
   try {
     const url = new URL(req.url);
+
+    const latParam = url.searchParams.get("lat");
+    const lonParam = url.searchParams.get("lon");
+    if (latParam !== null || lonParam !== null) {
+      const lat = Number(latParam);
+      const lon = Number(lonParam);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+        return new Response(
+          JSON.stringify({ error: "Invalid 'lat'/'lon' query parameters" }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        );
+      }
+      const revUrl =
+        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&countrycodes=us&lat=${lat}&lon=${lon}`;
+      const revResponse = await fetch(revUrl, {
+        headers: {
+          "User-Agent": "HomeOfDay/1.0 (homesofday.com)",
+          "Accept": "application/json",
+        },
+      });
+      if (!revResponse.ok) {
+        return new Response(
+          JSON.stringify({ error: "Reverse geocoding failed" }),
+          { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        );
+      }
+      const revData = await revResponse.json();
+      const postcode = revData?.address?.postcode ?? null;
+      return new Response(
+        JSON.stringify({ postcode, display_name: revData?.display_name ?? null }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
     const address = (url.searchParams.get("q") ?? "").trim();
     if (!address) {
       return new Response(

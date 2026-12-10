@@ -332,6 +332,22 @@ export interface GeocodeResult {
   display_name: string | null;
 }
 
+export async function reverseGeocodeZip(lat: number, lon: number): Promise<string | null> {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  const fnUrl = `${supabaseUrl}/functions/v1/geocode-address?lat=${lat}&lon=${lon}`;
+  try {
+    const resp = await fetch(fnUrl, {
+      headers: { Authorization: `Bearer ${supabaseAnonKey}` },
+    });
+    if (!resp.ok) return null;
+    const data = await resp.json() as { postcode?: string | null; error?: string };
+    if (data.error || !data.postcode) return null;
+    return String(data.postcode).trim() || null;
+  } catch {
+    return null;
+  }
+}
+
 export async function geocodeAddress(address: string): Promise<GeocodeResult | null> {
   const fnUrl = `${supabaseUrl}/functions/v1/geocode-address?q=${encodeURIComponent(address)}`;
   try {
