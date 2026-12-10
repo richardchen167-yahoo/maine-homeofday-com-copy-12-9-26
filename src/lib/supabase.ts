@@ -228,12 +228,13 @@ function composeListingAddress(row: Pick<StateListingRow, 'number' | 'street' | 
     .join(', ');
 }
 
-function stateListingToHome(row: StateListingRow, state: string, date: string): HomeEntry {
+function stateListingToHome(row: StateListingRow, state: string, date: string, fallbackCity: string | null = null): HomeEntry {
+  const city = row.city?.trim() || fallbackCity?.trim() || null;
   return {
     id: String(row.id),
     date: row.date || date,
-    content: composeListingAddress(row, state),
-    county: row.city ?? '',
+    content: composeListingAddress({ ...row, city }, state),
+    county: city ?? '',
     state,
     county_name: row.source_county ?? undefined,
     image_url: null,
@@ -279,7 +280,7 @@ export async function fetchUndatedHome(
   if (!error && data) {
     const row = data as StateListingRow & { total_count: number };
     return {
-      home: stateListingToHome(row, state.trim().toUpperCase(), date),
+      home: stateListingToHome(row, state.trim().toUpperCase(), date, requestedCity),
       totalCount: Number(row.total_count ?? 0),
       cityScope: requestedCity,
     };
@@ -298,7 +299,7 @@ export async function fetchUndatedHome(
 
   const row = fallback.data as StateListingRow & { total_count: number };
   return {
-    home: stateListingToHome(row, state.trim().toUpperCase(), date),
+    home: stateListingToHome(row, state.trim().toUpperCase(), date, requestedCity),
     totalCount: Number(row.total_count ?? 0),
     cityScope: null,
   };
@@ -322,7 +323,7 @@ export async function fetchNeighborHome(
       ? await fetchStateListingRow(stateTable, date, county, null, currentOid, direction)
       : null);
 
-  return row ? stateListingToHome(row, stateTable, date) : null;
+  return row ? stateListingToHome(row, stateTable, date, requestedCity) : null;
 }
 
 export interface GeocodeResult {
@@ -372,7 +373,16 @@ export async function fetchRandomHome(
       ? await fetchStateListingRow(stateTable, date, county, null, null, null)
       : null);
 
-  return row ? stateListingToHome(row, stateTable, date) : null;
+  return row ? stateListingToHome(row, stateTable, date, requestedCity) : null;
+}
+
+function addFeatureCity(content: string, state: string, city: string | null): string {
+  const parts = content.split(',').map((part) => part.trim()).filter(Boolean);
+  if (!city || parts.some((part) => part.toLowerCase() === city.toLowerCase())) return parts.join(', ');
+  const stateIndex = parts.findIndex((part) => part.toUpperCase() === state.toUpperCase() || part.toUpperCase().startsWith(`${state.toUpperCase()} `));
+  if (stateIndex >= 0) parts.splice(stateIndex, 0, city);
+  else parts.push(city);
+  return parts.join(', ');
 }
 
 export async function fetchDailyStateFeature(
@@ -389,10 +399,14 @@ export async function fetchDailyStateFeature(
     .maybeSingle();
 
   if (error || !data) return null;
+  const feature = data as HomeEntry;
+  const city = location.city?.trim() || feature.county?.trim() || null;
   return {
-    ...data,
-    date: (data as { date?: string }).date || date,
-  } as HomeEntry;
+    ...feature,
+    content: addFeatureCity(feature.content, location.state ?? feature.state ?? '', city),
+    county: city ?? feature.county,
+    date: feature.date || date,
+  };
 }
 
 export async function fetchTotalHomesCount(state?: string | null): Promise<number> {

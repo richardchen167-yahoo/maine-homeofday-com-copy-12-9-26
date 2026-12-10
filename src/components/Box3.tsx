@@ -60,7 +60,7 @@ async function fetchCoordinateImageryStatus(lat: number, lng: number): Promise<C
   }
 }
 
-function StaticMap({ lat, lng, entryId }: { lat: number; lng: number; entryId: string }) {
+function StaticMap({ lat, lng, entryId, onUnavailable }: { lat: number; lng: number; entryId: string; onUnavailable: () => void }) {
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const requestId = useRef(0);
@@ -82,7 +82,7 @@ function StaticMap({ lat, lng, entryId }: { lat: number; lng: number; entryId: s
         alt={`Map centered on the property coordinates ${lat.toFixed(5)}, ${lng.toFixed(5)}`}
         style={{ width: '100%', height: '120px', objectFit: 'cover', display: failed ? 'none' : 'block', opacity: ready ? 1 : 0 }}
         onLoad={() => setReady(true)}
-        onError={() => setFailed(true)}
+        onError={() => { setFailed(true); onUnavailable(); }}
       />
       {(!ready || failed) && (
         <div style={{
@@ -104,7 +104,7 @@ function StaticMap({ lat, lng, entryId }: { lat: number; lng: number; entryId: s
   );
 }
 
-function StaticCarousel({ lat, lng, entryId }: { lat: number; lng: number; entryId: string }) {
+function StaticCarousel({ lat, lng, entryId, onUnavailable }: { lat: number; lng: number; entryId: string; onUnavailable: () => void }) {
   const [coordStatus, setCoordStatus] = useState<CoordStatus>('loading');
   const [shown, setShown] = useState<number[]>(STATIC_HEADINGS.map((_, i) => i));
   const [idx, setIdx] = useState(0);
@@ -146,7 +146,7 @@ function StaticCarousel({ lat, lng, entryId }: { lat: number; lng: number; entry
   }
 
   if (coordStatus === 'map' || coordStatus === 'error' || shown.length === 0) {
-    return <StaticMap lat={lat} lng={lng} entryId={entryId} />;
+    return <StaticMap lat={lat} lng={lng} entryId={entryId} onUnavailable={onUnavailable} />;
   }
 
   const current = STATIC_HEADINGS[shown[idx]];
@@ -277,9 +277,11 @@ export default function Box3({ entry, selectedDate, selectedState, selectedCount
   const [revealed, setRevealed] = useState(false);
   const [countyCount, setCountyCount] = useState<number | null>(null);
   const [counting, setCounting] = useState(false);
+  const [streetViewUnavailable, setStreetViewUnavailable] = useState(false);
 
   useEffect(() => {
     setRevealed(false);
+    setStreetViewUnavailable(false);
   }, [entry?.id]);
 
   useEffect(() => {
@@ -452,7 +454,7 @@ export default function Box3({ entry, selectedDate, selectedState, selectedCount
       </div>
 
       {/* Static Street View Carousel — labeled "Street View Photos" */}
-      {entry && !gameMode && entry.latitude != null && entry.longitude != null && (
+      {entry && !gameMode && entry.latitude != null && entry.longitude != null && !streetViewUnavailable && (
         <div style={{
           marginBottom: '14px', borderRadius: '10px', overflow: 'hidden',
           border: '1.5px solid #f0e6d4', background: '#fff',
@@ -470,8 +472,18 @@ export default function Box3({ entry, selectedDate, selectedState, selectedCount
               Static images · {STATIC_HEADINGS.length} directions
             </span>
           </div>
-          <StaticCarousel lat={entry.latitude} lng={entry.longitude} entryId={entry.id} />
+          <StaticCarousel
+            lat={entry.latitude}
+            lng={entry.longitude}
+            entryId={entry.id}
+            onUnavailable={() => setStreetViewUnavailable(true)}
+          />
         </div>
+      )}
+      {entry && !gameMode && entry.latitude != null && entry.longitude != null && streetViewUnavailable && (
+        <p style={{ margin: '0 0 14px', color: '#78716c', fontSize: 13, textAlign: 'center' }}>
+          No Streetview imagery or map available.
+        </p>
       )}
 
       {/* Interactive 360° Street View — labeled "360° Interactive View" */}
