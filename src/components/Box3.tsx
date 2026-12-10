@@ -485,12 +485,19 @@ export default function Box3({ entry, selectedDate, selectedState, selectedCount
             lat={entry.latitude}
             lng={entry.longitude}
             entryId={entry.id}
-            onUnavailable={() => {
-              setStreetViewUnavailable(true);
-              onNoImagery(entry.id);
-            }}
+            onUnavailable={() => setStreetViewUnavailable(true)}
           />
         </div>
+      )}
+      {entry && !gameMode && entry.latitude != null && entry.longitude != null && streetViewUnavailable && !panoramaUnavailable && (
+        <p style={{ margin: '0 0 14px', color: '#78716c', fontSize: 13, textAlign: 'center' }}>
+          Street View photos and map are not available.
+        </p>
+      )}
+      {entry && !gameMode && entry.latitude != null && entry.longitude != null && panoramaUnavailable && !streetViewUnavailable && (
+        <p style={{ margin: '0 0 14px', color: '#78716c', fontSize: 13, textAlign: 'center' }}>
+          360° Interactive View is not available.
+        </p>
       )}
       {entry && !gameMode && entry.latitude != null && entry.longitude != null && streetViewUnavailable && panoramaUnavailable && (
         <p style={{ margin: '0 0 14px', color: '#78716c', fontSize: 13, textAlign: 'center' }}>
